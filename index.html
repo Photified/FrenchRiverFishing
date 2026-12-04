@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101e1d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="Explore the French River by boat and fish for four species in a three-session tournament.">
+  <link rel="manifest" href="./manifest.webmanifest?v=0.6.2">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css?v=0.6.2">
+  <title>French River Fishing</title>
+  <script src="./fish-model.js?v=0.6.2" defer></script>
+  <script src="./species-models.js?v=0.6.2" defer></script>
+  <script src="./lake-render.js?v=0.6.2" defer></script>
+  <script src="./lure-mesh.js?v=0.6.2" defer></script>
+  <script src="./river-world.js?v=0.6.2" defer></script>
+  <script src="./tournament.js?v=0.6.2" defer></script>
+  <script src="./scene.js?v=0.6.2" defer></script>
+  <script src="./game.js?v=0.6.2" defer></script>
+</head>
+<body>
+  <main id="app">
+    <canvas id="lake" aria-label="Paul on his dock at Paul’s Cottage"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <div id="utilities" aria-label="Game settings">
+      <button id="sound" class="utility" aria-label="Mute sound" title="Mute sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z M16 9a4.5 4.5 0 0 1 0 6m2.5-8a7.5 7.5 0 0 1 0 10"/><path class="slash" d="M4 4l16 16"/></svg>
+      </button>
+      <button id="fullscreen" class="utility" aria-label="Enter fullscreen" title="Enter fullscreen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
+      </button>
+    </div>
+
+    <section id="home" class="screen">
+      <div class="cover">
+        <p class="location"><span></span> PAUL’S COTTAGE · FRENCH RIVER</p>
+        <h1>FRENCH RIVER<br><strong>FISHING<span>.</span></strong></h1>
+        <div class="dock-intro"><b>Paul <small>Tournament host</small></b>
+          <p class="lede">Welcome to the cottage. Pick a tournament and I’ll get you on the water.</p>
+        </div>
+        <label class="event-choice">Tournament
+          <select id="event">
+            <option value="open">Open species</option>
+            <option value="smallmouth">Smallmouth</option>
+            <option value="perch">Yellow Perch</option>
+            <option value="walleye">Walleye</option>
+            <option value="pike">Northern Pike</option>
+          </select>
+        </label>
+        <div class="home-actions">
+          <button id="start" class="button primary">Start fishing</button>
+          <button id="how" class="button ghost">Paul’s fishing guide</button>
+        </div>
+        <div class="cover-footer">
+          <span>Beta 0.6.2</span>
+          <button id="install" class="text-button">Install</button>
+        </div>
+      </div>
+      <aside class="home-record">
+        <span>Personal best</span><strong id="home-record">0.00 <small>lb</small></strong>
+      </aside>
+    </section>
+
+    <section id="game" class="screen" hidden aria-label="Fishing challenge">
+      <div class="hud">
+        <div class="hud-place"><b id="session-label">SESSION 1 / 3</b><span id="current-spot">Paul’s Cottage</span>
+          <small id="water-info"></small><button id="view-switch" class="button ghost view-switch">Boat view</button>
+          <button id="dock-guide" class="button ghost view-switch" hidden>Ask Paul</button>
+        </div>
+        <div class="score">
+          <div><span>TIME LEFT</span><b id="timer">5:00</b></div>
+          <div><span>SESSION BAG</span><b id="total">0.00 <small>lb</small></b></div>
+          <button id="standings-open" class="standing-button" type="button" aria-label="Tournament standings"><span>PLACE</span><b id="place">1 / 5</b></button>
+        </div>
+        <button id="pause" class="utility pause" aria-label="Pause" title="Pause">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14m6-14v14"/></svg>
+        </button>
+      </div>
+
+      <div id="tip" class="tip" role="status"></div>
+      <aside id="chart-panel" class="chart-panel" hidden>
+        <canvas id="chart" width="164" height="208" aria-label="French River chart"></canvas>
+        <b id="boat-speed">0 km/h</b>
+      </aside>
+      <div id="aim-marker" class="aim-marker" hidden aria-hidden="true"><span></span></div>
+      <div id="spot-picker" class="spots" aria-label="Fishing spots"></div>
+
+      <div id="lure-readout" class="lure-readout" hidden><span>LURE DEPTH</span><b id="lure-depth">0.8 ft</b></div>
+
+      <div id="hook-meter" class="hook-meter" hidden>
+        <b id="hook-status">WAIT FOR THE BITE</b>
+        <div class="hook-track" aria-hidden="true"><i id="hook-fill"></i></div>
+      </div>
+      <div id="fight-meter" class="fight-meter" hidden>
+        <div class="meter-label"><b>LINE TENSION</b><span id="fight-message">Keep it steady</span></div>
+        <div class="track"><i class="safe-band"></i><i id="tension-marker"></i></div>
+        <div class="meter-label progress-label"><span>FISH LEFT TO REEL IN</span><b id="distance">0 ft</b></div>
+      </div>
+
+      <div class="bottom">
+        <div id="left-controls" class="left-controls">
+          <div id="dpad" class="dpad" aria-label="Direction controls">
+            <button id="up" class="utility direction" aria-label="Cast">↑</button>
+            <button id="left" class="utility direction" aria-label="Rod left">←</button>
+            <button id="right" class="utility direction" aria-label="Rod right">→</button>
+            <button id="down" class="utility direction" aria-label="Reel">↓</button>
+          </div>
+          <button id="lure" class="lure" aria-label="Switch lure">
+            <span id="lure-mark" class="lure-mark"></span>
+            <span><b id="lure-name">Paddle Tail</b><small id="lure-caption">Tap to switch</small></span>
+          </button>
+        </div>
+        <div id="charge" class="charge" hidden>
+          <label for="power">CAST POWER</label>
+          <progress id="power" max="1" value="0"></progress>
+        </div>
+        <div class="right-controls">
+          <div class="lure-actions">
+            <button id="secondary" class="button auxiliary" hidden>TWITCH</button>
+            <button id="recall" class="button auxiliary recall" hidden>BRING IN</button>
+          </div>
+          <button id="action" class="action"><b>CAST</b><small>Hold + release</small></button>
+        </div>
+      </div>
+
+      <div id="catch-card" class="catch-card" hidden>
+        <span id="catch-ribbon">SMALLMOUTH LANDED</span>
+        <strong id="catch-weight">3.65 <small>lb</small></strong>
+        <p id="catch-note">Added to your best three</p>
+        <button id="next-cast" class="button primary">Next cast</button>
+      </div>
+    </section>
+
+    <div id="rotate" class="shade" hidden>
+      <div class="panel compact-panel" role="dialog" aria-modal="true" aria-labelledby="rotate-title">
+        <div class="phone-glyph" aria-hidden="true"></div>
+        <h2 id="rotate-title">Turn your phone</h2>
+        <p>Landscape gives you more room to see the lure and work the rod.</p>
+        <button id="rotate-fullscreen" class="button primary">Fullscreen</button>
+        <button id="play-portrait" class="button ghost">Keep playing in portrait</button>
+      </div>
+    </div>
+
+    <div id="dialog" class="shade" hidden>
+      <section id="dialog-panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+        <div id="dialog-host" class="dialog-host" hidden>
+          <img id="dialog-paul" alt="">
+          <span>Paul <small>Tournament host</small></span>
+        </div>
+        <div>
+          <h2 id="dialog-title"></h2>
+          <div id="dialog-copy"></div>
+          <div id="dialog-actions" class="panel-actions"></div>
+        </div>
+      </section>
+    </div>
+
+    <section id="results" class="screen end-screen" hidden>
+      <div class="panel results-panel">
+        <p class="location" id="result-kicker">PAUL’S COTTAGE</p>
+        <h2>Dockside weigh-in</h2>
+        <div class="weigh-in-host">
+          <img id="result-paul" alt="">
+          <div><b>Paul</b><p id="result-host-copy"></p></div>
+        </div>
+        <div class="weight" id="result-weight">0.00 <small>lb</small></div>
+        <p id="result-caption">Best three qualifying fish</p>
+        <ol id="result-fish"></ol>
+        <ol id="result-standings" class="leaderboard" aria-label="Tournament standings"></ol>
+        <div class="panel-actions">
+          <button id="again" class="button primary">Fish again</button>
+          <button id="back-home" class="button ghost">Main menu</button>
+        </div>
+      </div>
+    </section>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </main>
+</body>
+</html>

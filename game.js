@@ -209,23 +209,29 @@
   }
 
   function showDialog(kind, title, copy, pose) {
-    modal = kind;
+    if(!modal)lastDialogFocus=document.activeElement;
+    modal=kind;
     clearInput();
-    wasPlaying = false;
-    lastDialogFocus = document.activeElement;
+    wasPlaying=false;
+    for(const id of ["home","game","results","utilities"])$(id).inert=true;
     $("dialog-title").textContent = title;
     $("dialog-copy").innerHTML = copy;
     $("dialog-actions").replaceChildren();
+    $("dialog-details").replaceChildren();
+    $("dialog-details").hidden=true;
+    $("dialog-panel").dataset.kind=kind;
     const art=pose?scene.images?.["paul-"+pose]:null;
     $("dialog-host").hidden=!art;
     $("dialog-panel").classList.toggle("with-host",Boolean(art));
     if(art)$("dialog-paul").src=art.src;
     $("dialog").hidden = false;
+    $("dialog-panel").scrollTop=0;
   }
 
   function dismissDialog() {
     $("dialog").hidden = true;
     modal = "";
+    for(const id of ["home","game","results","utilities"])$(id).inert=false;
     if (lastDialogFocus instanceof HTMLElement && lastDialogFocus.offsetParent !== null) lastDialogFocus.focus();
     lastDialogFocus = null;
   }
@@ -239,20 +245,27 @@
     $("dialog-actions").firstElementChild.focus();
   }
 
+  function dialogDetails(content) {
+    const details=$("dialog-details");
+    details.innerHTML=content;
+    details.hidden=false;
+  }
+
   function howToPlay(fromPause = false) {
-    showDialog(fromPause ? "helpPaused" : "help", "Paul’s fishing guide", `
-      <p>Try the granite shelf or the edge of my dock first. For walleye, let a Blade Jig hit bottom near rock or a channel edge. Twitch it up and let it fall again. A fish following your lure may still turn away, so try changing your cadence or switching lures.</p>
-      <ol>
-        <li><b>Drive the boat.</b> Use ↑ for throttle, ↓ for reverse and ←/→ to steer. Switch to Fishing View wherever you stop.</li>
-        <li><b>Cast and retrieve.</b> Aim with ←/→ or drag the marker. Hold and release ↑ to cast. Hold ↓ to reel. Tap ←/→ to flick the lure, or use Twitch.</li>
-        <li><b>Free a snag.</b> Tap the arrow shown when the needle enters the green. Land three tugs before time runs out. Three bad tugs or a timeout cost that lure for the tournament.</li>
-        <li><b>Set the hook.</b> Wait until you see BITE, then hit ↓, tap Set Hook or swipe up. Hold ↑ to let out line when a fish runs. Pull the rod against the fish and hold ↓ to reel when the line settles.</li>
-        <li><b>Weigh in.</b> Your three heaviest qualifying fish from each five-minute session count. The highest combined weight after three sessions wins.</li>
+    showDialog(fromPause ? "helpPaused" : "help", "Paul’s fishing guide",
+      "<p>Try the granite shelf or my dock first. For walleye, let a Blade Jig hit bottom near rock or along a channel edge, then twitch it up and let it fall.</p>","guide");
+    dialogDetails(`
+      <ol class="guide-steps">
+        <li><h3>Drive the boat</h3><p><kbd>↑</kbd> Throttle, <kbd>↓</kbd> reverse, <kbd>←</kbd> <kbd>→</kbd> steer. Switch to Fishing view wherever you stop.</p></li>
+        <li><h3>Cast and retrieve</h3><p>Aim with <kbd>←</kbd> <kbd>→</kbd> or drag the marker. Hold and release <kbd>↑</kbd> to cast. Hold <kbd>↓</kbd> to reel. Tap <kbd>←</kbd> <kbd>→</kbd> or Twitch to work the lure. If fish turn away, try a pause or pick another lure in the Tackle Box.</p></li>
+        <li><h3>Free a snag</h3><p>Tap the shown arrow when the needle hits green. Land three tugs before time runs out. Three bad tugs or a timeout costs that lure for the tournament.</p></li>
+        <li><h3>Set the hook and fight</h3><p>When you see BITE, press <kbd>↓</kbd>, tap Set Hook, or swipe up. Hold <kbd>↑</kbd> to feed line during a run. Pull the rod against the fish and hold <kbd>↓</kbd> to reel when the line settles.</p></li>
+        <li><h3>Weigh in</h3><p>Your three heaviest qualifying fish per five-minute session count. The highest combined weight after three sessions wins.</p></li>
       </ol>
-      <p>Space uses the main action. W twitches, L switches lures, B brings the lure in, V switches views and P pauses.</p>
-    `,"guide");
+      <p class="guide-shortcuts">Keyboard shortcuts <kbd>Space</kbd> main action · <kbd>W</kbd> twitch · <kbd>L</kbd> next lure · <kbd>B</kbd> bring in · <kbd>V</kbd> switch views · <kbd>P</kbd> pause</p>
+    `);
     buttonInDialog(fromPause ? "Resume fishing" : "Back", dismissDialog);
-    $("dialog-actions").firstElementChild.focus();
+    $("dialog-actions").firstElementChild.focus({preventScroll:true});
   }
 
   function showInstallHelp() {
@@ -289,11 +302,17 @@
     audio.wake();
     const event=$("event").value;
     const name=$("event").selectedOptions[0].textContent;
-    const bag=event==="open"?"Any of the four species counts today.":"Today, only your "+name+" count.";
+    const bag=event==="open"?"Any of the four species counts today.":"Only "+name+" count today.";
     const tackle=event==="walleye"?"<p>I’ve tied on a Blade Jig. Let it reach bottom, then reel a little and pause.</p>":"";
     showDialog("briefing","Tournament briefing",
-      "<p>We’re starting here at the cottage. Fish by the dock or take the boat out.</p>"+
-      "<p>"+bag+" You’ve got five minutes per session. Bring me your three heaviest qualifying fish each round, and I’ll keep the standings over all three.</p>"+tackle,"welcome");
+      "<p>We’re starting here at the cottage. Fish by the dock or take the boat out.</p>"+tackle,"welcome");
+    dialogDetails(`
+      <ul class="briefing-cards">
+        <li><h3>Eligible fish</h3><p>${bag}</p></li>
+        <li><h3>Three sessions</h3><p>You’ve got five minutes per session.</p></li>
+        <li><h3>Weigh-in</h3><p>Bring your three heaviest qualifying fish each round. I’ll track the combined weight.</p></li>
+      </ul>
+    `);
     buttonInDialog("Start session 1",()=>{
       dismissDialog();
       tournament=new Tournament(event);
@@ -303,7 +322,7 @@
       startSession();
     });
     buttonInDialog("Back",dismissDialog,false);
-    $("dialog-actions").firstElementChild.focus();
+    $("dialog-actions").firstElementChild.focus({preventScroll:true});
   }
 
   function startSession() {
@@ -425,8 +444,6 @@
     $("down").setAttribute("aria-label",boatMode?"Reverse":phase==="strike"?"Set hook":"Reel");
     $("left").setAttribute("aria-label",boatMode?"Steer left":"Rod left");
     $("right").setAttribute("aria-label",boatMode?"Steer right":"Rod right");
-    $("lure").disabled = phase !== "ready" || lostLures.size >= lures.length-1;
-    $("lure-caption").textContent = phase === "ready" ? "Tap to switch" : "Equipped";
     $("secondary").hidden = phase !== "retrieve" || recall;
     $("recall").hidden = phase !== "retrieve" || recall;
     $("action").disabled = recall;
@@ -467,10 +484,9 @@
 
   function syncLure() {
     const count=lures.length-lostLures.size;
-    $("lure-name").textContent = count ? lures[lureIndex].name : "No lures left";
-    if(phase==="ready")$("lure-caption").textContent=count>1 ? count+" left · Switch" : count ? "Last lure" : "Weigh in";
-    $("lure").setAttribute("aria-label",count+" lures remaining");
-    $("lure-mark").classList.toggle("jerk", lureIndex === 1);
+    const equipped=count ? lures[lureIndex].name : "No lure equipped";
+    $("tackle-count").textContent=count ? count+" left" : "Empty";
+    $("tacklebox").setAttribute("aria-label","Tackle Box. "+equipped+". "+count+" lures remaining.");
   }
 
   function bedDepth() {
@@ -637,7 +653,7 @@
     const prompt=inBand?"TUG NOW":"WAIT FOR GREEN";
     if($("snag-prompt").textContent!==prompt)$("snag-prompt").textContent=prompt;
     const tries=3-snag.errors;
-    const status="Snagged · "+tries+(tries===1?" try left":" tries left");
+    const status=tries+(tries===1?" try left":" tries left");
     if($("snag-errors").textContent!==status)$("snag-errors").textContent=status;
     $("snag-meter").classList.toggle("live",inBand);
     tip("Snagged. Tug "+(snag.direction<0?"left":"right")+" when the needle is in the green.",true);
@@ -1432,7 +1448,51 @@
     tip(lures[lureIndex].hint);
   }
 
-  $("lure").addEventListener("click",() => { switchLure(); $("action").focus({preventScroll:true}); });
+  function openTackleBox() {
+    if(isBlocked())return;
+    const canEquip=phase==="ready";
+    const count=lures.length-lostLures.size;
+    const copy=count===0?"You’ve lost all your lures for this tournament.":
+      canEquip?"Choose a lure to tie on.":"Bring your line in before switching lures.";
+    showDialog("tackle","Tackle Box","<p>"+copy+"</p>");
+    const list=document.createElement("ul");
+    list.className="tackle-list";
+    lures.forEach((item,index)=>{
+      const slot=document.createElement("li");
+      const button=document.createElement("button");
+      const name=document.createElement("b");
+      const description=document.createElement("small");
+      const lost=lostLures.has(index);
+      const equipped=!lost&&index===lureIndex;
+      name.textContent=item.name;
+      description.textContent=lost?"Lost for this tournament":item.hint;
+      button.type="button";
+      button.className="tackle-slot";
+      button.disabled=lost||!canEquip;
+      button.setAttribute("aria-pressed",String(equipped));
+      button.append(name,description);
+      if(equipped){
+        const status=document.createElement("span");
+        status.className="tackle-equipped";
+        status.textContent="Equipped";
+        button.append(status);
+      }
+      button.addEventListener("click",()=>{
+        lureIndex=index;
+        syncLure();
+        dismissDialog();
+        tip(item.hint);
+      });
+      slot.append(button);
+      list.append(slot);
+    });
+    $("dialog-details").append(list);
+    $("dialog-details").hidden=false;
+    buttonInDialog("Close",dismissDialog,false);
+    $("dialog-actions").firstElementChild.focus({preventScroll:true});
+  }
+
+  $("tacklebox").addEventListener("click",openTackleBox);
   $("secondary").addEventListener("click",twitch);
   $("recall").addEventListener("click",bringIn);
   $("start").addEventListener("click",startGame);

@@ -7,19 +7,19 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="Explore the French River by boat and fish for four species in a three-session tournament.">
-  <link rel="manifest" href="./manifest.webmanifest?v=0.7.4">
+  <link rel="manifest" href="./manifest.webmanifest?v=0.7.5">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=0.7.4">
+  <link rel="stylesheet" href="./style.css?v=0.7.5">
   <title>French River Fishing</title>
-  <script src="./fish-model.js?v=0.7.4" defer></script>
-  <script src="./species-models.js?v=0.7.4" defer></script>
-  <script src="./lake-render.js?v=0.7.4" defer></script>
-  <script src="./lure-mesh.js?v=0.7.4" defer></script>
-  <script src="./river-world.js?v=0.7.4" defer></script>
-  <script src="./tournament.js?v=0.7.4" defer></script>
-  <script src="./scene.js?v=0.7.4" defer></script>
-  <script src="./game.js?v=0.7.4" defer></script>
+  <script src="./fish-model.js?v=0.7.5" defer></script>
+  <script src="./species-models.js?v=0.7.5" defer></script>
+  <script src="./lake-render.js?v=0.7.5" defer></script>
+  <script src="./lure-mesh.js?v=0.7.5" defer></script>
+  <script src="./river-world.js?v=0.7.5" defer></script>
+  <script src="./tournament.js?v=0.7.5" defer></script>
+  <script src="./scene.js?v=0.7.5" defer></script>
+  <script src="./game.js?v=0.7.5" defer></script>
   <style>
     #home h1,
     #home h1 strong,
@@ -68,7 +68,7 @@
           <button id="how" class="button ghost">Paul’s fishing guide</button>
         </div>
         <div class="cover-footer">
-          <span>Beta 0.7.4</span>
+          <span>Beta 0.7.5</span>
           <button id="install" class="text-button">Install</button>
         </div>
       </div>
@@ -96,9 +96,12 @@
         </button>
       </div>
 
-      <div id="tip" class="tip" role="status">
-        <kbd id="cast-key" class="cast-key" aria-label="Up arrow to cast" hidden>↑</kbd>
-        <span id="tip-text"></span>
+      <div class="fishing-status">
+        <div id="tip" class="tip" role="status">
+          <kbd id="cast-key" class="cast-key" aria-label="Up arrow to cast" hidden>↑</kbd>
+          <span id="tip-text"></span>
+        </div>
+        <div id="lure-readout" class="lure-readout" hidden><span>LURE DEPTH</span><b id="lure-depth">0.8 ft</b></div>
       </div>
       <aside id="chart-panel" class="chart-panel" hidden>
         <canvas id="chart" width="164" height="208" aria-label="French River chart"></canvas>
@@ -107,7 +110,6 @@
       <div id="aim-marker" class="aim-marker" hidden aria-hidden="true"><span></span></div>
       <div id="spot-picker" class="spots" aria-label="Fishing spots"></div>
 
-      <div id="lure-readout" class="lure-readout" hidden><span>LURE DEPTH</span><b id="lure-depth">0.8 ft</b></div>
 
       <div id="hook-meter" class="hook-meter" hidden>
         <b id="hook-status">WAIT FOR THE BITE</b>

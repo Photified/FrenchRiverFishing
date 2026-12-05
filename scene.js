@@ -8,13 +8,13 @@ window.BassScene = (() => {
   const ease = n => n * n * (3 - 2 * n);
   const TAU_HALF = Math.PI;
   const poses = {
-    "ready":{hip:[0.369,.958],grip:[0.892,0.404],mask:[.066,.048]},
-    "aim":{hip:[0.375,.958],grip:[0.901,0.528],mask:[.066,.048]},
-    "load":{hip:[0.486,.958],grip:[0.806,0.301],mask:[.066,.048]},
-    "back":{hip:[0.62,.958],grip:[0.164,0.226],mask:[.066,.048]},
-    "swing":{hip:[0.387,.958],grip:[0.888,0.183],mask:[.066,.048]},
-    "release":{hip:[0.403,.958],grip:[0.891,0.098],mask:[.066,.048]},
-    "settle":{hip:[0.326,.958],grip:[0.92,0.495],mask:[.066,.048]},
+    "ready":{hip:[0.369,.958],grip:[0.892,0.404]},
+    "aim":{hip:[0.375,.958],grip:[0.901,0.528]},
+    "load":{hip:[0.486,.958],grip:[0.806,0.301]},
+    "back":{hip:[0.62,.958],grip:[0.164,0.226]},
+    "swing":{hip:[0.387,.958],grip:[0.888,0.183]},
+    "release":{hip:[0.403,.958],grip:[0.891,0.098]},
+    "settle":{hip:[0.326,.958],grip:[0.92,0.495]},
     "lip":{hip:[0.272,.958]},
     "lift":{hip:[0.243,.958]},
     "show":{hip:[0.297,.958]},
@@ -321,9 +321,15 @@ window.BassScene = (() => {
       const lean=cast?Math.sin(t*Math.PI)*.045:catching?Math.sin(time*1.5)*.011:state.rod*.032+Math.sin(time*1.83)*.011;
       const width=size*image.width/image.height;
       const ox=-width*pose.hip[0],oy=-size*pose.hip[1];
+      const drawAngler=()=>{
+        g.save();
+        g.translate(x,y);
+        g.rotate(lean);
+        g.drawImage(image,ox,oy,width,size);
+        g.restore();
+      };
+      if(catching){drawAngler();return null;}
       g.save();g.translate(x,y);g.rotate(lean);
-      g.drawImage(image,ox,oy,width,size);
-      if(catching){g.restore();return null;}
 
       const hand=[ox+width*pose.grip[0],oy+size*pose.grip[1]];
       const c=Math.cos(lean),s=Math.sin(lean);
@@ -366,8 +372,8 @@ window.BassScene = (() => {
         g.restore();
       }
 
-      const reel=[hand[0]+lateral[0]*size*.048-tangent[0]*size*.026,
-        hand[1]+lateral[1]*size*.048-tangent[1]*size*.026];
+      const reel=[hand[0]+lateral[0]*size*.062+tangent[0]*size*.018,
+        hand[1]+lateral[1]*size*.062+tangent[1]*size*.018];
       curve(g,hand,hand,reel,"#263536",Math.max(2.2,size*.009));
       g.save();g.translate(...reel);g.rotate(angle);
       const r=Math.max(6,size*.021);
@@ -381,13 +387,8 @@ window.BassScene = (() => {
       ellipse(g,-r*1.00,r*.96,r*.37,r*.18,"#152829");
       g.restore();
 
-      // Composite the original fingers over the grip so the shaft passes through the hand.
-      g.save();
-      g.beginPath();g.ellipse(hand[0],hand[1],width*pose.mask[0],size*pose.mask[1],.07,0,TAU);g.clip();
-      g.drawImage(image,ox,oy,width,size);
       g.restore();
-      g.restore();
-      return {tip:[x+tip[0]*c-tip[1]*s,y+tip[0]*s+tip[1]*c],angle:angle+lean};
+      return {tip:[x+tip[0]*c-tip[1]*s,y+tip[0]*s+tip[1]*c],angle:angle+lean,drawAngler};
     }
 
     surface(state,time,dt,w,h) {
@@ -454,6 +455,8 @@ window.BassScene = (() => {
         roll:flying?state.flightProgress*3.30:Math.sin(time*4.4)*.11,
         time,speed:flying?.62:.04
       });
+      // The sprite’s alpha draws the hands and sleeves over the whole tackle assembly.
+      rod.drawAngler();
       return marker;
     }
 

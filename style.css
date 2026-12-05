@@ -465,3 +465,58 @@ small { font-size: .62em; font-weight: 700; }
 @media (max-width: 650px) and (orientation: landscape) {
   #game .spots { bottom: calc(var(--safe-bottom) + 146px); }
 }
+
+.fishing-status { display: contents; }
+@media (max-width: 620px) and (orientation: portrait) {
+  #app:not([data-view="boat"]) #game .dpad {
+    display: flex; flex-wrap: wrap; gap: 5px; width: calc(2 * var(--arrow-size) + 5px);
+  }
+  #app:not([data-view="boat"]) #game .direction { width: var(--arrow-size); height: var(--arrow-size); }
+  #app:not([data-view="boat"]) #game:not([data-phase="fight"]) #up,
+  #app:not([data-view="boat"]) #game #down,
+  #app:not([data-view="boat"]) #game[data-phase="strike"] #left-controls { display: none; }
+  #app:not([data-view="boat"]) #game[data-phase="fight"] #up { margin-right: var(--arrow-size); }
+  #game[data-phase="strike"] .right-controls { margin-left: auto; }
+
+  #game .spots {
+    bottom: calc(var(--safe-bottom) + 67px); width: max-content;
+    max-width: calc(100% - var(--safe-left) - var(--safe-right)); gap: 4px;
+  }
+  #game .spot { min-height: 40px; padding: 5px 7px; font-size: clamp(10px, 2.8vw, 12px); }
+  #game .charge { bottom: calc(var(--safe-bottom) + 66px); }
+
+  #game[data-phase="retrieve"] .lure-actions {
+    width: var(--reel-width); height: auto; grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 1fr; gap: 3px;
+  }
+  #game[data-phase="retrieve"] .lure-actions .auxiliary {
+    min-height: 44px; padding: 2px; font-size: clamp(9px, 2.65vw, 12px);
+  }
+  #game[data-phase="retrieve"] .action { height: 61px; }
+  #game[data-phase="fight"] .fight-meter { bottom: calc(var(--safe-bottom) + 138px); }
+  #game[data-phase="snag"] .snag-meter, #game .hook-meter { bottom: calc(var(--safe-bottom) + 76px); }
+
+  #game:is([data-phase="retrieve"], [data-phase="strike"], [data-phase="fight"], [data-phase="snag"]) #view-switch { display: none; }
+  #game:is([data-phase="retrieve"], [data-phase="strike"], [data-phase="fight"], [data-phase="snag"]) .score {
+    top: 65px;
+  }
+  #game:is([data-phase="retrieve"], [data-phase="strike"]) .fishing-status {
+    position: absolute; inset: calc(var(--safe-top) + 116px) var(--safe-right) auto var(--safe-left);
+    display: flex; align-items: flex-start; gap: 6px;
+  }
+  #game:is([data-phase="retrieve"], [data-phase="strike"]) :is(.tip, .lure-readout) {
+    position: static; transform: none; margin: 0;
+  }
+  #game:is([data-phase="retrieve"], [data-phase="strike"]) .tip {
+    flex: 1; min-width: 0; max-width: none; padding: 6px 8px; text-align: left; font-size: 12px;
+  }
+  #game:is([data-phase="retrieve"], [data-phase="strike"]) .lure-readout {
+    padding: 5px 7px; white-space: nowrap;
+  }
+  #game:is([data-phase="retrieve"], [data-phase="strike"]) .lure-readout b {
+    font-size: clamp(10px, 2.9vw, 13px);
+  }
+  #game[data-phase="cast"] .tip, #game[data-phase="splash"] .tip {
+    top: calc(var(--safe-top) + 157px);
+  }
+}

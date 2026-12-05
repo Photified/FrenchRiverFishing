@@ -7,19 +7,19 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="Explore the French River by boat and fish for four species in a three-session tournament.">
-  <link rel="manifest" href="./manifest.webmanifest?v=0.7.0">
+  <link rel="manifest" href="./manifest.webmanifest?v=0.7.1">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=0.7.0">
+  <link rel="stylesheet" href="./style.css?v=0.7.1">
   <title>French River Fishing</title>
-  <script src="./fish-model.js?v=0.7.0" defer></script>
-  <script src="./species-models.js?v=0.7.0" defer></script>
-  <script src="./lake-render.js?v=0.7.0" defer></script>
-  <script src="./lure-mesh.js?v=0.7.0" defer></script>
-  <script src="./river-world.js?v=0.7.0" defer></script>
-  <script src="./tournament.js?v=0.7.0" defer></script>
-  <script src="./scene.js?v=0.7.0" defer></script>
-  <script src="./game.js?v=0.7.0" defer></script>
+  <script src="./fish-model.js?v=0.7.1" defer></script>
+  <script src="./species-models.js?v=0.7.1" defer></script>
+  <script src="./lake-render.js?v=0.7.1" defer></script>
+  <script src="./lure-mesh.js?v=0.7.1" defer></script>
+  <script src="./river-world.js?v=0.7.1" defer></script>
+  <script src="./tournament.js?v=0.7.1" defer></script>
+  <script src="./scene.js?v=0.7.1" defer></script>
+  <script src="./game.js?v=0.7.1" defer></script>
   <style>
     #home h1,
     #home h1 strong,
@@ -68,7 +68,7 @@
           <button id="how" class="button ghost">Paul’s fishing guide</button>
         </div>
         <div class="cover-footer">
-          <span>Beta 0.7.0</span>
+          <span>Beta 0.7.1</span>
           <button id="install" class="text-button">Install</button>
         </div>
       </div>
@@ -108,15 +108,22 @@
         <div class="hook-track" aria-hidden="true"><i id="hook-fill"></i></div>
       </div>
       <div id="fight-meter" class="fight-meter" hidden>
-        <div class="meter-label"><b>LINE TENSION</b><span id="fight-message">Keep it steady</span></div>
+        <div class="action-cue"><span class="cue-icon" id="fight-arrow" aria-hidden="true">↓</span><strong id="fight-cue">Reel while steady</strong></div>
+        <div class="meter-label"><b>LINE TENSION</b><span id="fight-message">STEADY</span></div>
         <div class="track"><i class="safe-band"></i><i id="tension-marker"></i></div>
         <div class="meter-label progress-label"><span>FISH LEFT TO REEL IN</span><b id="distance">0 ft</b></div>
       </div>
 
       <div id="snag-meter" class="fight-meter snag-meter" hidden>
-        <div class="meter-label"><b id="snag-prompt">TUG IN THE GREEN</b><b id="snag-time">12 s</b></div>
+        <div class="action-cue"><span class="cue-icon" id="snag-arrow" aria-hidden="true">←</span><strong id="snag-prompt">WAIT FOR GREEN</strong><b id="snag-time">12 s</b></div>
         <div class="track" aria-hidden="true"><i class="safe-band"></i><i id="snag-needle"></i></div>
-        <div class="meter-label progress-label"><span id="snag-errors">3 tries left</span><b id="snag-progress">0 / 3</b></div>
+        <div class="meter-label progress-label"><span id="snag-errors">3 tries left</span><span class="tug-pips" aria-hidden="true"><i></i><i></i><i></i></span><b id="snag-progress">0 of 3</b></div>
+      </div>
+
+      <div id="charge" class="charge" hidden>
+        <div class="meter-label"><label for="power">CAST POWER</label><b id="cast-percent">0%</b></div>
+        <progress class="visually-hidden" id="power" max="1" value="0"></progress>
+        <div class="track" aria-hidden="true"><i id="cast-fill"></i></div>
       </div>
 
       <div class="bottom">
@@ -131,10 +138,6 @@
             <span id="lure-mark" class="lure-mark"></span>
             <span><b id="lure-name">Paddle Tail</b><small id="lure-caption">Tap to switch</small></span>
           </button>
-        </div>
-        <div id="charge" class="charge" hidden>
-          <label for="power">CAST POWER</label>
-          <progress id="power" max="1" value="0"></progress>
         </div>
         <div class="right-controls">
           <div class="lure-actions">

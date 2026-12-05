@@ -45,6 +45,14 @@ window.BassScene = (() => {
     return frames?.[Math.min(frames.length-1,Math.floor(age*frames.length))];
   }
   const waterHorizon = .466;
+  // The front edge of dry land in each backdrop, in normalized image coordinates.
+  const banks={
+    narrows:[[0,.632],[.16,.606],[.31,.58],[.45,.548],[.52,.537],[.61,.553],[.77,.589],[1,.625]],
+    channel:[[0,.666],[.16,.644],[.32,.6],[.46,.554],[.65,.545],[.80,.561],[1,.565]],
+    lilies:[[0,.87],[.18,.749],[.29,.64],[.40,.553],[.67,.55],[.80,.648],[1,.84]],
+    cove:[[0,.785],[.15,.716],[.30,.638],[.45,.56],[.56,.543],[.72,.556],[1,.582]],
+    cottage:[[0,.76],[.18,.747],[.43,.735],[.60,.72],[.69,.744],[.76,.773],[.845,.758],[.88,.656],[1,.62]]
+  };
 
   function fileTextures() {
     // File URLs give images opaque origins. Canvas pixel reads and WebGL texture
@@ -120,17 +128,17 @@ window.BassScene = (() => {
       const textures = window.RiverFileTextures ?? (location.protocol === "file:" ? fileTextures() : undefined);
       const places=["channel","lilies","cove","narrows"];
       const species=Object.keys(window.RiverSpeciesModels);
-      const files = ["smallmouth","smallmouth-angles","river-gravel","boat-materials","boat-hull",
+      const files = ["smallmouth","smallmouth-swim","river-gravel","boat-materials","boat-hull",
         "cottage-overhead",cottagePhoto,"paul-welcome","paul-guide","paul-weigh-in","paul-celebrate",
         ...poseNames.map(name => "angler-"+name),...places.map(name=>"water-"+name),
-        ...species.flatMap(name=>[name+"-skin",name+"-angles"])];
+        ...species.flatMap(name=>[name+"-skin",name+"-swim"])];
       this.ready = Promise.resolve(textures)
         .then(art => Promise.all(files.map(async name => [name,await load(name,art)])))
         .then(images => {
           const art=Object.fromEntries(images);
-          this.fish={smallmouth:new window.RiverGraphics.Fish(art.smallmouth,art["smallmouth-angles"])};
+          this.fish={smallmouth:new window.RiverGraphics.Fish(art.smallmouth,art["smallmouth-swim"])};
           for(const name of species){
-            this.fish[name]=new window.RiverGraphics.Fish(art[name+"-skin"],art[name+"-angles"],
+            this.fish[name]=new window.RiverGraphics.Fish(art[name+"-skin"],art[name+"-swim"],
               window.RiverSpeciesModels[name]);
           }
           this.water = new window.RiverGraphics.Water(art["river-gravel"]);
@@ -222,7 +230,7 @@ window.BassScene = (() => {
       g.restore();
     }
 
-    photo(photo,w,h,{zoom=1,pan=0,pitch=0,time=0,waterline=waterHorizon,focusX=.5,focusY=.5}={}) {
+    surfacePlate(photo,w,h,{zoom=1,pan=0,pitch=0,time=0,waterline=waterHorizon,focusX=.5,focusY=.5,bank}={}) {
       const {g}=this;
       const magnify=Math.max(w/photo.width,h/photo.height)*zoom;
       const sw=w/magnify,sh=h/magnify;
@@ -232,7 +240,25 @@ window.BassScene = (() => {
       const horizon=clamp((photo.height*waterline-sy)/sh,.30,.81);
       const first=Math.round((horizon+.037)*h), strip=Math.max(7,Math.round(h/60));
       const zoomX=sw/w, zoomY=sh/h;
-      // Advect the photographic reflections beneath the animated surface lighting.
+      const edge=bank.map(([u,v])=>[(photo.width*u-sx)/zoomX,(photo.height*v-sy)/zoomY]);
+      const clipWater=()=>{
+        g.beginPath();
+        g.moveTo(...edge[0]);
+        for(const point of edge.slice(1))g.lineTo(...point);
+        g.lineTo(edge.at(-1)[0],h+1);
+        g.lineTo(edge[0][0],h+1);
+        g.closePath();
+        g.clip();
+      };
+      const bankY=x=>{
+        const right=edge.findIndex(point=>point[0]>=x);
+        if(right<=0)return edge[right===0?0:edge.length-1][1];
+        const [leftX,leftY]=edge[right-1], [rightX,rightY]=edge[right];
+        return lerp(leftY,rightY,(x-leftX)/(rightX-leftX));
+      };
+      // Move reflections without warping dry rock, reeds or the dock.
+      g.save();
+      clipWater();
       for(let y=first;y<h;y+=strip) {
         const distance=(y-first)/Math.max(1,h-first);
         const amplitude=Math.pow(distance,1.02)*Math.min(w*.016,18);
@@ -244,7 +270,8 @@ window.BassScene = (() => {
         const sourceY=clamp(sy+(y+dy)*zoomY,0,photo.height-rows*zoomY);
         g.drawImage(photo,sourceX,sourceY,sw,rows*zoomY,0,y,w,rows);
       }
-      return horizon;
+      g.restore();
+      return {horizon,bankY,clipWater};
     }
 
     deck(w,h,actorX,bob) {
@@ -368,30 +395,35 @@ window.BassScene = (() => {
       const direction=clamp(state.aim[0]/110,-.085,.085);
       this.waterPan=lerp(this.waterPan,direction,1-Math.exp(-5*Math.max(.012,dt)));
       const cottage=state.area==="cottage",backdrop=this.images[cottage?cottagePhoto:"water-"+state.area];
-      const horizon=this.photo(backdrop,w,h,{
+      const {horizon,bankY,clipWater}=this.surfacePlate(backdrop,w,h,{
         zoom:1.10,pan:this.waterPan*(cottage?.40:1),pitch:-.016+Math.sin(time*.5)*.003,time,
-        waterline:cottage?.724:waterHorizon,focusX:cottage&&w<h?.84:.5,focusY:cottage?.93:.5
+        waterline:cottage?.724:waterHorizon,focusX:cottage&&w<h?.84:.5,focusY:cottage?.93:.5,bank:banks[state.area]
       });
-      const markY=z=>h*clamp(horizon+.103+(18-z)*.006,horizon+.035,cottage?.93:.72);
-      const x=w*(.53+clamp(state.aim[0]/43,-.34,.34));
-      const y=markY(state.aim[1]);
-      const marker=[x,y];
+      const waterPoint=(worldX,z)=>{
+        const x=w*(.53+clamp(worldX/43,-.34,.34));
+        const range=h*clamp(horizon+.103+(18-z)*.006,horizon+.035,cottage?.93:.78);
+        const margin=Math.max(10,h*.027);
+        return [x,clamp(Math.max(range,bankY(x)+margin),0,h-margin)];
+      };
+      const marker=waterPoint(...state.aim);
       this.wetEye=null;
       this.lureMemory=null;
       const view=window.RiverGraphics.camera([0,2,0],.16,w,h);
+      g.save();
+      clipWater();
       this.water.draw(g,view,time,true,horizon,this.waterPan);
+      g.restore();
       if(state.phase==="ready") {
         for(const bass of state.school ?? []) {
           if(bass.position[1]<-1.35 || bass.position[2]>25)continue;
-          const bx=w*(.53+clamp(bass.position[0]/43,-.39,.39));
-          const by=markY(bass.position[2]);
+          const [bx,by]=waterPoint(bass.position[0],bass.position[2]);
           const shade=g.createRadialGradient(bx,by,0,bx,by,13);
           shade.addColorStop(0,"#192e2d42");shade.addColorStop(1,"#192e2d00");
           ellipse(g,bx,by,13,3,shade);
         }
       }
       const castWorld=state.castTarget??[state.aim[0],0,state.aim[1]];
-      const impact=[w*(.53+clamp(castWorld[0]/43,-.34,.34)),markY(castWorld[2])];
+      const impact=waterPoint(castWorld[0],castWorld[2]);
       if(state.ripple && state.ripple[2]<1.2) this.splash(...impact,state.ripple[2],Math.min(w,h)*.19);
       const rod=this.angler(state,w,h,time,state.castTarget?impact:marker);
       if (!rod) return marker;
@@ -494,12 +526,16 @@ window.BassScene = (() => {
         const point=camera.project(bass.position);
         if(!point||point[2]>18||point[0]<-130||point[0]>w+130||point[1]<-100||point[1]>h+100)continue;
         const length=clamp(point[3]*bass.length,12,Math.min(w*.64,h*.63));
-        const yaw=bass.angle+Math.atan2(this.wetEye[0]-bass.position[0],bass.position[2]-this.wetEye[2])*.30;
-        const roll=Math.sin(time*(fighting?6.7:3.0)+bass.phase)*(fighting?.06+state.run*.22:.025);
-        const tilt=clamp((bass.dive || 0)+pitch*.40,-.5,.5);
+        const held=i===0 && hasBait;
+        const stroke=(bass.stroke??0)+bass.phase;
+        const effort=clamp((bass.swimSpeed??0)/4,.12,1);
+        const tailBeat=Math.sin(stroke);
+        const yaw=bass.angle+Math.atan2(this.wetEye[0]-bass.position[0],bass.position[2]-this.wetEye[2])*.52
+          +(held?0:tailBeat*(.055+effort*.18));
+        const roll=(bass.bank??0)+tailBeat*(held?.055:.025+effort*.07);
+        const tilt=clamp((bass.dive || 0)+pitch*.40+(held?0:Math.cos(stroke*.7)*effort*.135),-.59,.59);
         const rig=this.fish[bass.kind.id];
         const view=rig.view(yaw,tilt);
-        const held=i===0 && hasBait;
         const eye=held?rig.mouth(point[0],point[1],length,view,roll):null;
         if(held) mouth=eye;
         objects.push({depth:point[2],draw:ctx=>{
@@ -518,8 +554,7 @@ window.BassScene = (() => {
             drawLine(ctx,eye[0]+tieX*c-tieY*s,eye[1]+tieX*s+tieY*c);
           }
           ctx.save();ctx.globalAlpha=fade;
-          rig.draw(ctx,point[0],point[1],length,view,roll,time+bass.phase,
-            fighting ? .32+state.run*.65 : bass.engaged || .1,
+          rig.draw(ctx,point[0],point[1],length,view,roll,stroke,effort,
             held ? (fighting?.63:.98) : state.phase==="strike" && i===0 ? .52 : 0);
           ctx.restore();
         }});

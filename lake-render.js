@@ -319,7 +319,7 @@ window.RiverGraphics = (() => {
     void main(){
       vec3 p=aPosition;
       float tail=smoothstep(-.22,.50,p.x);
-      float flutter=sin(uTime*(9.0+uPower*9.0)-p.x*8.0)*tail*tail*(.07+uPower*.12);
+      float flutter=sin(uTime-p.x*2.7)*tail*tail*(.08+uPower*.19);
       p.z+=flutter;
       p.y-=uBite*(1.0-smoothstep(-.58,-.25,p.x))*(1.0-smoothstep(-.09,.012,p.y))*.039;
       vec3 c=rotate(p);
@@ -351,6 +351,8 @@ window.RiverGraphics = (() => {
     constructor(skin,atlas,model=window.RiverFishModel) {
       this.model=model;
       this.atlas=atlas;
+      this.frameWidth=atlas.width/10;
+      this.frameHeight=atlas.height/36;
       this.canvas=document.createElement("canvas");
       this.canvas.width=336;
       this.canvas.height=210;
@@ -378,11 +380,10 @@ window.RiverGraphics = (() => {
     }
 
     view(angle,pitch) {
-      const model=this.model;
       if(this.gl) return {yaw:wrap(angle),pitch};
-      const heading=Math.round(wrap(angle)*model.angles/TAU)%model.angles;
-      const level=clamp(Math.round(pitch/.36)+1,0,model.levels-1);
-      return {yaw:heading*TAU/model.angles,pitch:(level-1)*.36,frame:level*model.angles+heading};
+      const heading=Math.round(wrap(angle)*40/TAU)%40;
+      const level=clamp(Math.round(pitch/.43)+1,0,2);
+      return {yaw:heading*TAU/40,pitch:(level-1)*.43,frame:level*40+heading};
     }
 
     mouth(x,y,length,view,roll) {
@@ -398,7 +399,7 @@ window.RiverGraphics = (() => {
       return [x+dx*c-dy*s,y+dx*s+dy*c];
     }
 
-    draw(g,x,y,length,view,roll,time,power,bite=0) {
+    draw(g,x,y,length,view,roll,stroke,power,bite=0) {
       const model=this.model;
       const height=length*model.height/model.width;
       g.save();
@@ -416,15 +417,18 @@ window.RiverGraphics = (() => {
         gl.uniform1i(u.uSkin,0);
         gl.uniform1f(u.uYaw,view.yaw);
         gl.uniform1f(u.uPitch,view.pitch);
-        gl.uniform1f(u.uTime,(time%1000));
+        gl.uniform1f(u.uTime,stroke);
         gl.uniform1f(u.uPower,power);
         gl.uniform1f(u.uBite,bite);
         gl.drawElements(gl.TRIANGLES,this.count,gl.UNSIGNED_SHORT,0);
         g.drawImage(this.canvas,-length*.5,-height*.5,length,height);
       } else {
-        const frame=view.frame;
-        const sx=(frame%model.columns)*model.width,sy=Math.floor(frame/model.columns)*model.height;
-        g.drawImage(this.atlas,sx,sy,model.width,model.height,-length*.5,-height*.5,length,height);
+        const beat=Math.sin(stroke-1.2);
+        const strokeFrame=beat<-.39?0:beat>.39?2:1;
+        const frame=view.frame+strokeFrame*120;
+        const sw=this.frameWidth,sh=this.frameHeight;
+        const sx=(frame%10)*sw,sy=Math.floor(frame/10)*sh;
+        g.drawImage(this.atlas,sx,sy,sw,sh,-length*.5,-height*.5,length,height);
       }
       g.restore();
     }

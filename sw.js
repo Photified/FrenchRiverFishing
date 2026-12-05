@@ -1,18 +1,18 @@
 "use strict";
 
 const PREFIX = "french-river-bass:";
-const NAME = PREFIX + "beta-0.7.0";
+const NAME = PREFIX + "beta-0.7.1";
 const PATHS = [
-  "./", "./index.html", "./style.css?v=0.7.0", "./fish-model.js?v=0.7.0", "./species-models.js?v=0.7.0", "./lake-render.js?v=0.7.0", "./lure-mesh.js?v=0.7.0", "./river-world.js?v=0.7.0", "./tournament.js?v=0.7.0", "./scene.js?v=0.7.0", "./game.js?v=0.7.0",
-  "./manifest.webmanifest?v=0.7.0", "./icon-192.png", "./icon-512.png", "./icon-maskable.png",
-  "./art/river-gravel.webp", "./art/smallmouth.webp", "./art/smallmouth-angles.webp",
+  "./", "./index.html", "./style.css?v=0.7.1", "./fish-model.js?v=0.7.1", "./species-models.js?v=0.7.1", "./lake-render.js?v=0.7.1", "./lure-mesh.js?v=0.7.1", "./river-world.js?v=0.7.1", "./tournament.js?v=0.7.1", "./scene.js?v=0.7.1", "./game.js?v=0.7.1",
+  "./manifest.webmanifest?v=0.7.1", "./icon-192.png", "./icon-512.png", "./icon-maskable.png",
+  "./art/river-gravel.webp", "./art/smallmouth.webp", "./art/smallmouth-swim.webp",
   "./art/angler-ready.webp", "./art/angler-back.webp", "./art/angler-release.webp",
   "./art/angler-aim.webp", "./art/angler-load.webp", "./art/angler-swing.webp", "./art/angler-settle.webp",
   "./art/angler-lip.webp", "./art/angler-lift.webp", "./art/angler-show.webp", "./art/angler-hold.webp",
   "./art/angler-perch-lift.webp", "./art/angler-perch-show.webp", "./art/angler-walleye-lift.webp", "./art/angler-walleye-show.webp",
   "./art/angler-pike-lift.webp", "./art/angler-pike-show.webp",
-  "./art/perch-skin.webp", "./art/perch-angles.webp", "./art/walleye-skin.webp", "./art/walleye-angles.webp",
-  "./art/pike-skin.webp", "./art/pike-angles.webp", "./art/water-channel.webp", "./art/water-lilies.webp",
+  "./art/perch-skin.webp", "./art/perch-swim.webp", "./art/walleye-skin.webp", "./art/walleye-swim.webp",
+  "./art/pike-skin.webp", "./art/pike-swim.webp", "./art/water-channel.webp", "./art/water-lilies.webp",
   "./art/water-cove.webp", "./art/water-narrows.webp", "./art/boat-materials.webp", "./art/boat-hull.webp",
   "./art/water-cottage-dock.webp", "./art/cottage-overhead.webp",
   "./art/paul-welcome.png", "./art/paul-guide.png", "./art/paul-weigh-in.png", "./art/paul-celebrate.png"

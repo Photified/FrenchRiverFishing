@@ -126,8 +126,8 @@ window.FrenchRiver = (() => {
   }
 
   function navigate(boat,dt,steer,throttle) {
-    const desired=throttle>0?21.5:throttle<0?-5.4:0;
-    boat.speed=mix(boat.speed,desired,1-Math.exp(-dt*(throttle?1.95:2.3)));
+    const desired=throttle>0?29:throttle<0?-7.2:0;
+    boat.speed=mix(boat.speed,desired,1-Math.exp(-dt*(throttle?2.35:2.55)));
     boat.heading+=steer*dt*(.58+Math.min(1,Math.abs(boat.speed)/9)*.77)*(boat.speed<-.6?-1:1);
     const x=boat.x+Math.sin(boat.heading)*boat.speed*dt,z=boat.z+Math.cos(boat.heading)*boat.speed*dt;
     const dockClear=Math.hypot(x-(cottage.houseX+15),z-(cottage.houseZ+4))>5.2;

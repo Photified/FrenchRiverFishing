@@ -16,7 +16,7 @@
   const lures = [
     {name:"Paddle Tail",speed:2.02,sink:.85,reach:5.1,lift:.31,swimDepth:1.15,dart:1.5,hint:"Steady swim or let it sink."},
     {name:"Jerkbait",speed:2.25,sink:-.049,reach:1.62,lift:-.59,dart:3.1,hint:"Twitch and pause above cover."},
-    {name:"Blade Jig",speed:1.63,sink:1.86,reach:13.8,lift:.26,dart:.92,hint:"Let it hit bottom, then reel in short bursts."},
+    {name:"Blade Jig",speed:1.63,sink:3.25,bottomJig:true,dart:.92,hint:"Release the reel to hit bottom. Twitch, then let it fall again."},
     {name:"Spinnerbait",speed:2.31,sink:.48,reach:3.15,lift:.42,dart:1.4,hint:"Slow-roll along the weed edge."},
     {name:"Micro Spoon",speed:1.79,sink:1.14,reach:12.2,lift:.48,dart:1.72,hint:"Flutter it down to schooling fish."}
   ];
@@ -133,8 +133,10 @@
   let school = [], recall = false, retrieveSpeed = 0, lookCue = "";
   let strike=null, landing=null, twitchSide=1, strikeTipUntil=0;
   let twitchLeft=0, retrieveTime=0, stillTime=0, hookGrace=0, phaseStarted=0;
+  let reelStreak=0, lastReelStop=-Infinity, lastTwitch=-Infinity, lastLook=-Infinity, lureLooks=0;
   const directions = new Map();
   const throttles = new Map();
+  const lineReleaseInputs = new Set();
   let pressed = null, swipe = null, aimDrag = null;
 
   const spotButtons = spots.map((spot, index) => {
@@ -239,12 +241,12 @@
 
   function howToPlay(fromPause = false) {
     showDialog(fromPause ? "helpPaused" : "help", "Paul’s fishing guide", `
-      <p>Try the granite shelf or the edge of my dock first. For walleye, let a Blade Jig reach bottom near rock or a channel edge, then take a few turns of the reel and pause.</p>
+      <p>Try the granite shelf or the edge of my dock first. For walleye, let a Blade Jig hit bottom near rock or a channel edge. Twitch it up and let it fall again. A fish following your lure may still turn away, so try changing your cadence or switching lures.</p>
       <ol>
         <li><b>Drive the boat.</b> Use ↑ for throttle, ↓ for reverse and ←/→ to steer. Switch to Fishing View wherever you stop.</li>
         <li><b>Cast and retrieve.</b> Aim with ←/→ or drag the marker. Hold and release ↑ to cast. Hold ↓ to reel. Tap ←/→ to flick the lure, or use Twitch.</li>
         <li><b>Free a snag.</b> Tap the arrow shown when the needle enters the green. Land three tugs before time runs out. Three bad tugs or a timeout cost that lure for the tournament.</li>
-        <li><b>Set the hook.</b> Wait until you see BITE, then hit ↓, tap Set Hook or swipe up. Ease off the reel during runs and pull the rod against the fish.</li>
+        <li><b>Set the hook.</b> Wait until you see BITE, then hit ↓, tap Set Hook or swipe up. Hold ↑ to let out line when a fish runs. Pull the rod against the fish and hold ↓ to reel when the line settles.</li>
         <li><b>Weigh in.</b> Your three heaviest qualifying fish from each five-minute session count. The highest combined weight after three sessions wins.</li>
       </ol>
       <p>Space uses the main action. W twitches, L switches lures, B brings the lure in, V switches views and P pauses.</p>
@@ -416,9 +418,9 @@
     $("dock-guide").hidden=boatMode||phase!=="ready"||water.area!=="cottage";
     $("right").disabled = !boatMode && phase === "strike";
     $("left").disabled = !boatMode && phase === "strike";
-    $("up").disabled = !boatMode && phase !== "ready";
+    $("up").disabled = !boatMode && phase !== "ready" && phase !== "fight";
     $("down").disabled = !boatMode && !["retrieve","strike","fight"].includes(phase);
-    $("up").setAttribute("aria-label",boatMode?"Throttle":lostLures.size===lures.length?"Weigh in":"Cast");
+    $("up").setAttribute("aria-label",boatMode?"Throttle":phase==="fight"?"Let out line":lostLures.size===lures.length?"Weigh in":"Cast");
     $("down").setAttribute("aria-label",boatMode?"Reverse":phase==="strike"?"Set hook":"Reel");
     $("left").setAttribute("aria-label",boatMode?"Steer left":"Rod left");
     $("right").setAttribute("aria-label",boatMode?"Steer right":"Rod right");
@@ -438,7 +440,7 @@
     const phrases = {
       ready: lostLures.size===lures.length ? ["WEIGH IN", "No lures left"] : ["CAST", "Hold + release"],
       snag: ["TUG", "Use ← or →"], retrieve: ["REEL", "Hold to reel"],
-      strike: ["SET HOOK", "Watch the fish"], fight: ["REEL", "Ease off on runs"]
+      strike: ["SET HOOK", "Watch the fish"], fight: ["REEL", "↑ Lets out line"]
     };
     if (available) {
       action.firstElementChild.textContent = phrases[phase][0];
@@ -516,7 +518,7 @@
   function ready(message) {
     clearInput();
     flight=null; lure=null; fish=[]; fight=null; strike=null; landing=null; snag=null; recall=false; retrieveSpeed=0; hookGrace=0;
-    school.forEach(bass=>{bass.interest=0; bass.engaged=0; bass.examined=false; bass.lunging=false;});
+    school.forEach(bass=>{bass.interest=0; bass.engaged=0; bass.examined=false; bass.followTime=0; bass.followSide=0; bass.lunging=false;});
     castCharge = 0; rod = 0; rodTarget = 0;
     setPhase("ready");
     syncView();
@@ -560,7 +562,7 @@
           angle:Math.random()*6.283,stroke:0,bank:0,swimSpeed:0,weight,
           length:(.31+Math.cbrt(weight)*.69)*kind.size*(.94+Math.random()*.12),
           willingness:.22+Math.random()*.64, favorite:kind.preferred[Math.floor(Math.random()*kind.preferred.length)],
-          shyUntil:0, interest:0, engaged:0, examined:false, lunging:false, gone:false, dive:0
+          shyUntil:0, interest:0, engaged:0, examined:false, followTime:0, lunging:false, gone:false, dive:0
         });
       }
     }
@@ -586,7 +588,9 @@
       release: .30, progress: 0};
     lure = [...flight.start];
     ripple = null;
-    retrieveTime = 0; stillTime = 0; twitchLeft = 0;
+    retrieveTime=0;stillTime=0;twitchLeft=0;
+    reelStreak=0;lureLooks=0;
+    lastReelStop=lastTwitch=lastLook=-Infinity;
     lookCue="";strikeTipUntil=0;
     fish=[];
     setPhase("cast");
@@ -603,6 +607,8 @@
     if (phase === "strike") { hook(); return; }
     if (phase !== "retrieve" || recall || twitchLeft > .21) return;
     twitchLeft = .34;
+    lastTwitch=retrieveTime;
+    if(lures[lureIndex].bottomJig)lure[1]=Math.min(-.19,lure[1]+.60);
     twitchSide = typeof direction==="number" ? direction : rod > .17 ? 1 : rod < -.17 ? -1 : -twitchSide;
     audio.tone(226, 120, .074, .035, "triangle");
   }
@@ -767,7 +773,7 @@
     const distance=Math.max(6.5,lure[2]-1.8);
     fight={remaining:distance,initial:distance,start:[...target.position],age:0,tension:.63-quality*.11,
       danger:0,slack:0,run:0,side:0,direction:Math.random()<.5?-1:1,quality,
-      nextRun:1.18,runLength:1.47+target.weight*.12,burstAge:1};
+      nextRun:.88,runLength:1.36+Math.sqrt(target.weight)*.38,burstAge:1};
     hookGrace=.16+quality*.44;
     target.fighting=true;
     fish=[target];
@@ -864,6 +870,11 @@
     retrieveTime+=dt;
     const activeReel=heldReel || recall;
     stillTime=activeReel?0:stillTime+dt;
+    if(heldReel)reelStreak+=dt;
+    else {
+      if(reelStreak>=.22)lastReelStop=retrieveTime;
+      reelStreak=0;
+    }
     const config=lures[lureIndex];
     const bed=bedDepth();
     twitchLeft=Math.max(0,twitchLeft-dt);
@@ -873,11 +884,12 @@
     lure[0]-=lure[0]*Math.min(.74,zDelta*.75/Math.max(2,lure[2]));
     lure[0]+=dt*(rod*(activeReel?1.08:.21)+twitchSide*dart*.98);
     lure[2]-=zDelta;
-    const floor=-Math.min(config.reach,bed-.20);
-    const lift=config.swimDepth===undefined ? config.lift :
-      clamp((-lure[1]-config.swimDepth)*1.8,-.95,config.lift);
     const previousDepth=lure[1];
-    lure[1]=clamp(lure[1]+dt*(recall?2.5:activeReel?lift:-config.sink)+dt*dart*.65,floor,-.19);
+    const floor=-Math.min(config.reach ?? Infinity,bed-.16);
+    const lift=config.bottomJig ? clamp((.77-(bed+previousDepth))*1.85,-1.8,1.25) :
+      config.swimDepth===undefined ? config.lift : clamp((-previousDepth-config.swimDepth)*1.8,-.95,config.lift);
+    const kick=config.bottomJig?2.2:.65;
+    lure[1]=clamp(previousDepth+dt*(recall?2.5:activeReel?lift:-config.sink)+dt*dart*kick,floor,-.19);
     const clearance=bed+lure[1];
     if(retrieveSpeed>.18 || dart>.35) {
       for(const site of cover) {
@@ -890,19 +902,22 @@
     }
     const falling=previousDepth-lure[1]>dt*.08;
 
-    const activity=Math.min(1.65,(heldReel?.76:falling?.28:0)+dart*.93);
-    const stopAndGo=stillTime>.20 && stillTime<2.30;
+    const pausedAfterReeling=!heldReel && stillTime>=.16 && retrieveTime-lastReelStop<1.35;
+    const workedLure=retrieveTime-lastTwitch<1.05;
+    const jigging=config.bottomJig && clearance<1.45 && (pausedAfterReeling || workedLure);
+    const presentation=jigging?.27:workedLure && lureIndex===1?.25:pausedAfterReeling||workedLure?.17:0;
+    const activity=Math.min(1.65,(heldReel?.76:falling?.28:0)+dart*.93+presentation*.65);
     fish=[];
     let nearby=0;
     let following=false;
-    let struck=null;
+    let inspection=null,struck=null;
     for(const bass of school) {
       if(bass.gone)continue;
       const distance=Math.hypot(...bass.position.map((value,i)=>value-lure[i]));
       if(distance<3.35 && bass.shyUntil<=elapsed)nearby++;
       if(distance<8.8)fish.push(bass);
       if(recall||bass.shyUntil>elapsed) {
-        bass.interest=0;bass.engaged=0;bass.lunging=false;
+        bass.interest=0;bass.engaged=0;bass.lunging=false;bass.followTime=0;
         patrol(bass,dt);continue;
       }
 
@@ -914,7 +929,7 @@
       if(activity>.10 && distance<sight && nearFeedingDepth && depthDifference<1.85) {
         const fit=clamp(1-depthDifference/2.25,.24,1);
         const range=clamp(1-distance/(sight+.9),.23,.98);
-        bass.interest=clamp(bass.interest+dt*activity*fit*(matchingLure?1.15:.78)*(.61+range*.95),0,1.25);
+        bass.interest=clamp(bass.interest+dt*activity*fit*(matchingLure?1.22:.64)*(.61+range*.95),0,1.25);
       } else if(!nearFeedingDepth || stillTime>2.30 || distance>sight+1.2) {
         bass.interest=Math.max(0,bass.interest-dt*(!nearFeedingDepth||distance>sight+1.2?.48:.16));
       }
@@ -924,25 +939,17 @@
         bass.lunging=false;
         bass.engaged=0;
         bass.followSide=0;
+        bass.followTime=0;
         patrol(bass,dt);
         continue;
       }
       following=true;
       const offset=bass.followSide ||= (bass.position[0]>=lure[0]?1:-1);
-      const passes=clamp(1-Math.abs(lure[1]-bass.home[1])*.52,0,1);
-      if(!bass.examined && distance<1.85 && bass.interest>.30 && retrieveTime>.52 && (activity>.13||stopAndGo)) {
-        bass.examined=true;
-        const presentation=stopAndGo?.14:dart>.24?.16:.025;
-        const preference=bass.favorite===lureIndex?.09:matchingLure?.04:-.065;
-        const biteChance=clamp(.065+bass.willingness*.20+passes*.19+presentation+preference+bass.interest*.13,.07,.73);
-        if(Math.random()<biteChance) bass.lunging=true;
-        else {
-          bass.shyUntil=elapsed+5+Math.random()*6;bass.interest=0;
-          lookCue="Fish turned away. Change the retrieve or try another depth.";
-          strikeTipUntil=elapsed+2.6;
-          patrol(bass,dt);
-          continue;
-        }
+      bass.followTime+=dt;
+      if(!bass.examined && !bass.lunging && distance<1.62 && bass.interest>.27 &&
+        bass.followTime>(presentation>0?.48:1.65) && (activity>.13||presentation>0) &&
+        retrieveTime-lastLook>1.10 && (!inspection||distance<inspection.distance)) {
+        inspection={bass,distance,matchingLure,depthDifference};
       }
 
       const go=bass.lunging;
@@ -954,6 +961,25 @@
       swimTo(bass,goal,dt,go?4.24:2.82,true);
       bass.engaged=go?1:.62;
       if(go && Math.hypot(...bass.position.map((value,i)=>value-lure[i]))<1.12 && !struck) struck=bass;
+    }
+
+    if(!struck && inspection) {
+      const {bass, matchingLure, depthDifference}=inspection;
+      bass.examined=true;
+      lastLook=retrieveTime;
+      const fit=clamp(1-depthDifference/1.6,0,1);
+      const preference=bass.favorite===lureIndex?.14:matchingLure?.09:-.09;
+      const quality=.032+bass.willingness*.10+fit*.035+preference+presentation;
+      const biteChance=clamp(quality*(.67**lureLooks),.012,.58);
+      lureLooks++;
+      if(Math.random()<biteChance)bass.lunging=true;
+      else {
+        bass.shyUntil=elapsed+6+Math.random()*7;
+        bass.interest=0;
+        bass.engaged=0;
+        lookCue="Fish turned away. Try a twitch, a pause, or a different lure.";
+        strikeTipUntil=elapsed+2.6;
+      }
     }
 
     const onBottom=clearance<=.29;
@@ -969,13 +995,14 @@
     } else if(fish.some(bass=>bass.lunging)) {
       tip("Coming in fast…");
     } else if(following) {
-      tip(heldReel?"Fish following. Give it a pause.":"Hold the pause…");
-    } else if(tournament.target==="walleye" && config.reach<bed-1.35) {
+      tip(heldReel?"Fish following. Pause or twitch the lure.":
+        config.bottomJig?"Fish following. Hop the jig off bottom.":"Fish following. Try a twitch.");
+    } else if(tournament.target==="walleye" && (config.reach ?? Infinity)<bed-1.35) {
       tip("Try a Blade Jig to reach the walleye.");
     } else if(tournament.target==="walleye" && clearance>1.55) {
-      tip("Let the lure sink close to bottom.");
+      tip("Release the reel and let the lure sink to bottom.");
     } else if(onBottom) {
-      tip("On bottom. Reel a little, then pause.");
+      tip(config.bottomJig?"On bottom. Twitch to hop the jig, then let it fall.":"On bottom. Reel a little, then pause.");
     } else if(nearby===0 && retrieveTime>2.1) {
       tip("Quiet water. Work closer to cover.");
     } else {
@@ -997,16 +1024,19 @@
     $("cast-fill").style.width=castCharge*100+"%";
   }
 
-  function updateFight(dt, reeling) {
+  function updateFight(dt, holdingReel) {
+    const releasing=lineReleaseInputs.size>0;
+    const reeling=holdingReel&&!releasing;
     fight.age += dt;
     fight.burstAge += dt;
     hookGrace = Math.max(0,hookGrace-dt);
     const bass = fish[0];
     const energy=clamp(fight.remaining/fight.initial,.17,1);
+    const power=bass.kind.runForce*(.74+Math.sqrt(bass.weight)*.23);
     const surgeAge=fight.age-fight.nextRun;
     if(surgeAge>fight.runLength+1.26) {
       fight.nextRun=fight.age+.33+Math.random()*.43;
-      fight.runLength=1.17+bass.weight*.13+Math.random()*.49;
+      fight.runLength=1.12+Math.sqrt(bass.weight)*.38+Math.random()*.49;
       fight.direction *= -1;
       fight.burstAge=1;
     }
@@ -1014,7 +1044,7 @@
     const active=progress>=0 && progress<1;
     const cue=progress<0 && progress>-.36;
     const force=active ? Math.sin(Math.PI*clamp(progress,0,1))**.61 : 0;
-    const run=force*(.58+energy*.42)*bass.kind.runForce;
+    const run=force*(.50+energy*.50)*power;
     fight.run=run;
     if(active && fight.burstAge>.8 && progress<.38) {
       fight.burstAge=0;
@@ -1024,24 +1054,29 @@
     const oppose=Math.max(0,-rod*fight.direction);
     const withRun=Math.max(0,rod*fight.direction);
     const correction=oppose*(.104+run*.18)-withRun*run*.076;
-    const desired=(reeling?.60:.31)+(reeling?.49:.34)*run-correction+
-      (bass.weight-2.2)*.028+Math.sin(fight.age*10.7)*(.022+run*.028);
+    const load=(bass.weight-2.2)*.022;
+    const desired=releasing ? .105+run*.235+load*.38 :
+      (reeling?.58:.29)+(reeling?.47:.39)*run-correction+load+
+      Math.sin(fight.age*10.7)*(.022+run*.028);
     fight.tension=mix(fight.tension,clamp(desired,0,1),1-Math.exp(-dt*7.5));
     fight.danger=fight.tension>.88 ? fight.danger+dt : Math.max(0,fight.danger-dt*2.2);
     fight.slack=fight.tension<.172 && hookGrace===0 ? fight.slack+dt : Math.max(0,fight.slack-dt*1.4);
-    if(fight.danger>1.12) { lose("Line snapped. Let off the reel when the fish runs."); return; }
+    if(fight.danger>1.12) { lose("Line snapped. Hold ↑ to let out line during a hard run."); return; }
     if(fight.slack>.97+fight.quality*.43) { lose("The hook slipped. Reel in the slack."); return; }
 
-    if(reeling && fight.tension>.22 && fight.tension<.77) {
-      fight.remaining -= dt*(2.54+oppose*run*1.19);
-    } else if (!reeling || fight.tension>.85) {
-      fight.remaining += dt*run*(1.18-oppose*.85);
+    const outgoing=run*(1.72-oppose*.95);
+    if(releasing) {
+      fight.remaining+=dt*(.92+outgoing);
+    } else if(reeling && fight.tension>.22 && fight.tension<.78) {
+      fight.remaining-=dt*(2.60+oppose*run*.88-run*.62);
+    } else if(!reeling || fight.tension>.85) {
+      fight.remaining+=dt*outgoing;
     } else {
-      fight.remaining -= dt*.86;
+      fight.remaining-=dt*.75;
     }
-    fight.remaining=Math.min(fight.initial+5,fight.remaining);
+    fight.remaining=Math.min(fight.initial+9+power*2,fight.remaining);
     const previous=bass.position;
-    const lateral=fight.direction*(.32+run*2.55)+Math.sin(fight.age*3.8)*.21;
+    const lateral=fight.direction*(.34+run*3.18)*(1-oppose*.19)+Math.sin(fight.age*3.8)*(.20+run*.12);
     fight.side=mix(fight.side,lateral,1-Math.exp(-dt*(2.9+run*3.4)));
     const distance=clamp(fight.remaining/fight.initial,.12,1);
     const hookBlend=clamp(fight.age/.34,0,1);
@@ -1052,12 +1087,13 @@
     stroke(bass,dt,1.2+run*2.4);
     face(bass,active||cue?fight.direction*(.8+run*2.4):position[0]-previous[0],active ? .39 : -.58,dt,5);
     lure=mouthPosition(bass);
-    audio.tick(elapsed,run>.52,reeling);
+    audio.tick(elapsed,releasing||run>.52,reeling);
 
-    if(fight.tension>.83)showFightCue("!","Ease off the reel","danger");
-    else if(fight.tension<.22)showFightCue("↓","Reel in the slack","reel");
+    if(fight.tension>.83)showFightCue("↑","Let out line","danger");
+    else if(fight.tension<.22)showFightCue("↓",releasing?"Release ↑ · Reel in slack":"Reel in the slack","reel");
+    else if(releasing)showFightCue("↑","Letting out line","drag");
     else if(cue || run>.30)showFightCue(fight.direction===1?"←":"→",
-      fight.direction===1?"Pull rod left":"Pull rod right","steer");
+      fight.direction===1?"Fish running · Rod left":"Fish running · Rod right","steer");
     else if(fight.age>.67)showFightCue("↓","Reel while steady","reel");
     $("tension-marker").style.left=fight.tension*100+"%";
     $("fight-meter").classList.toggle("danger",fight.tension>.83 || fight.tension<.22);
@@ -1216,13 +1252,14 @@
     const list = [...directions.values()];
     $("left").classList.toggle("held",list.includes(-1));
     $("right").classList.toggle("held",list.includes(1));
-    $("up").classList.toggle("held",[...throttles.values()].includes(1)||pressed?.kind==="cast");
+    $("up").classList.toggle("held",[...throttles.values()].includes(1)||lineReleaseInputs.size>0||pressed?.kind==="cast");
     $("down").classList.toggle("held",[...throttles.values()].includes(-1)||pressed?.kind==="reel");
   }
 
   function clearInput() {
     directions.clear();
     throttles.clear();
+    lineReleaseInputs.clear();
     pressed = null; swipe = null; aimDrag = null;
     $("action").classList.remove("held");
     $("charge").hidden = true;
@@ -1283,11 +1320,13 @@
   bindDirection("right",1);
   function verticalDown(source,direction) {
     if(boatMode)throttles.set(source,direction);
+    else if(direction>0&&phase==="fight")lineReleaseInputs.add(source);
     else if(direction>0 ? phase==="ready" : ["retrieve","strike","fight"].includes(phase))startAction(source);
     syncDirection();
   }
   function verticalUp(source,cancelled=false) {
     throttles.delete(source);
+    lineReleaseInputs.delete(source);
     endAction(source,cancelled);
     syncDirection();
   }

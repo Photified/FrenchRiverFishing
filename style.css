@@ -363,3 +363,7 @@ small { font-size: .62em; font-weight: 700; }
 @media (prefers-reduced-motion: no-preference) {
   #game:has(.action.held) .fight-meter:not(.snag-meter) .safe-band { animation: charge-stripe .8s linear infinite; }
 }
+
+#game:has(#fight-meter[data-cue="danger"]:not([hidden])) #up,
+#game[data-phase="fight"] #up.held { background: #ffbd70; }
+#fight-meter[data-cue="drag"] .cue-icon { background: #98eadf; }

@@ -1,10 +1,10 @@
 "use strict";
 
 const PREFIX = "french-river-bass:";
-const NAME = PREFIX + "beta-0.7.1";
+const NAME = PREFIX + "beta-0.7.2";
 const PATHS = [
-  "./", "./index.html", "./style.css?v=0.7.1", "./fish-model.js?v=0.7.1", "./species-models.js?v=0.7.1", "./lake-render.js?v=0.7.1", "./lure-mesh.js?v=0.7.1", "./river-world.js?v=0.7.1", "./tournament.js?v=0.7.1", "./scene.js?v=0.7.1", "./game.js?v=0.7.1",
-  "./manifest.webmanifest?v=0.7.1", "./icon-192.png", "./icon-512.png", "./icon-maskable.png",
+  "./", "./index.html", "./style.css?v=0.7.2", "./fish-model.js?v=0.7.2", "./species-models.js?v=0.7.2", "./lake-render.js?v=0.7.2", "./lure-mesh.js?v=0.7.2", "./river-world.js?v=0.7.2", "./tournament.js?v=0.7.2", "./scene.js?v=0.7.2", "./game.js?v=0.7.2",
+  "./manifest.webmanifest?v=0.7.2", "./icon-192.png", "./icon-512.png", "./icon-maskable.png",
   "./art/river-gravel.webp", "./art/smallmouth.webp", "./art/smallmouth-swim.webp",
   "./art/angler-ready.webp", "./art/angler-back.webp", "./art/angler-release.webp",
   "./art/angler-aim.webp", "./art/angler-load.webp", "./art/angler-swing.webp", "./art/angler-settle.webp",

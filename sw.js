@@ -1,11 +1,11 @@
 "use strict";
 
 const PREFIX = "french-river-bass:";
-const NAME = PREFIX + "beta-0.6.2";
+const NAME = PREFIX + "beta-0.7.0";
 const PATHS = [
-  "./", "./index.html", "./style.css?v=0.6.2", "./fish-model.js?v=0.6.2", "./species-models.js?v=0.6.2", "./lake-render.js?v=0.6.2", "./lure-mesh.js?v=0.6.2", "./river-world.js?v=0.6.2", "./tournament.js?v=0.6.2", "./scene.js?v=0.6.2", "./game.js?v=0.6.2",
-  "./manifest.webmanifest?v=0.6.2", "./icon-192.png", "./icon-512.png", "./icon-maskable.png",
-  "./art/river-gravel.webp", "./art/granite-material.webp", "./art/smallmouth.webp", "./art/smallmouth-angles.webp",
+  "./", "./index.html", "./style.css?v=0.7.0", "./fish-model.js?v=0.7.0", "./species-models.js?v=0.7.0", "./lake-render.js?v=0.7.0", "./lure-mesh.js?v=0.7.0", "./river-world.js?v=0.7.0", "./tournament.js?v=0.7.0", "./scene.js?v=0.7.0", "./game.js?v=0.7.0",
+  "./manifest.webmanifest?v=0.7.0", "./icon-192.png", "./icon-512.png", "./icon-maskable.png",
+  "./art/river-gravel.webp", "./art/smallmouth.webp", "./art/smallmouth-angles.webp",
   "./art/angler-ready.webp", "./art/angler-back.webp", "./art/angler-release.webp",
   "./art/angler-aim.webp", "./art/angler-load.webp", "./art/angler-swing.webp", "./art/angler-settle.webp",
   "./art/angler-lip.webp", "./art/angler-lift.webp", "./art/angler-show.webp", "./art/angler-hold.webp",
@@ -20,7 +20,8 @@ const PATHS = [
 const ASSETS = new Set(PATHS.slice(1).map(path => new URL(path, self.registration.scope).href));
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(NAME).then(cache => cache.addAll(PATHS)).then(() => self.skipWaiting()));
+  const currentFiles = PATHS.map(path => new Request(path,{cache:"reload"}));
+  event.waitUntil(caches.open(NAME).then(cache => cache.addAll(currentFiles)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", event => {

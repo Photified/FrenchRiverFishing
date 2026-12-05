@@ -16,6 +16,35 @@ window.RiverGraphics = (() => {
     };
   }
 
+  function coverAt(area, cell, spots) {
+    const seed=Array.from(cell).reduce((hash,char)=>Math.imul(hash,31)+char.charCodeAt(0),7919);
+    const rand=seeded(seed);
+    const types={
+      cottage:["mound","rock","timber"], channel:["rock","mound","rock"],
+      lilies:["weeds","timber","weeds"], cove:["timber","weeds","mound"],
+      narrows:["rock","timber","rock"]
+    }[area] ?? ["rock","weeds","mound"];
+    return spots.flatMap((spot,lane)=>[
+      {x:spot.x+.55+(rand()-.5)*2.6,z:spot.z+1+(rand()-.5)*3,type:types[lane],lane},
+      {x:spot.x+(rand()-.5)*4.2,z:spot.z-5.1+rand()*2.4,type:types[(lane+1)%3],lane},
+      {x:spot.x+(rand()-.5)*5.2,z:spot.z-9.8+rand()*2.8,type:lane===1?"mound":types[(lane+2)%3],lane}
+    ]).map((site,id)=>{
+      const size=.82+rand()*.40;
+      return {...site,id,r:size*({rock:1.06,weeds:1.16,mound:2.16,timber:1.63}[site.type]),
+        h:size*({rock:.73,weeds:1.12,mound:.60,timber:.43}[site.type]), angle:(rand()-.5)*Math.PI};
+    });
+  }
+
+  function coverDistance(site,x,z) {
+    let dx=x-site.x,dz=z-site.z;
+    if(site.type==="timber") {
+      const ux=Math.cos(site.angle),uz=Math.sin(site.angle);
+      const along=clamp(dx*ux+dz*uz,-site.r,site.r);
+      dx-=along*ux;dz-=along*uz;
+    }
+    return Math.hypot(dx,dz);
+  }
+
   function camera(eye, pitch, width, height, bed=BED) {
     const sp=Math.sin(pitch), cp=Math.cos(pitch), focal=height*.98;
     const cx=width*.5, cy=height*.45;
@@ -105,7 +134,7 @@ window.RiverGraphics = (() => {
         float ridges=sin(p.y*1.7+p.x*1.2+uTime*3.4+sin(p.x*2.4-uTime*1.55)*0.86)
           +sin(p.y*2.6-p.x*1.43+uTime*2.35)*0.57
           +cos(p.x*2.73+p.y*0.69-uTime*1.08)*0.29;
-        float wake=pow(max(0.0,(ridges-0.27)*0.69),4.0);
+        float wake=smoothstep(.92,1.07,ridges)*.36+smoothstep(1.34,1.48,ridges)*.29;
         float dim=pow(max(0.0,-ridges*0.60),3.0);
         float sun=exp(-abs(vUV.x-0.66)*6.5);
         float strength=smoothstep(0.012,0.26,depth);
@@ -124,18 +153,20 @@ window.RiverGraphics = (() => {
       vec2 p=vec2(uEye.x,uEye.z)+vec2(dx,dz)*min(d,45.0);
       float sweep=sin(p.x*2.46+sin(p.y*2.14-uTime*.82)*1.3+uTime*.87);
       float crossing=sin(p.y*3.20+sin(p.x*1.93+uTime*.76)*1.6-uTime*1.06);
-      float caustic=pow(abs(sweep*crossing),10.0);
+      float caustic=smoothstep(.78,.88,abs(sweep*crossing))*.57;
       vec3 haze=mix(vec3(.075,.245,.250),vec3(.15,.393,.358),1.0-h);
       if(dy<0.0){
         vec2 uv=p*.47;
-        vec3 bed=texture2D(uGravel,uv).rgb;
+        vec3 gravel=texture2D(uGravel,uv).rgb;
+        float grain=floor(dot(gravel,vec3(.30,.55,.15))*10.0)/10.0;
+        vec3 bed=mix(vec3(.15,.27,.20),vec3(.57,.65,.38),grain);
         float lightField=.77+.16*sin(p.x*.39+p.y*.22)+.13*sin(p.y*.89+p.x*.48);
         vec3 lit=bed*vec3(.73,.91,.70)*lightField+caustic*vec3(.36,.43,.26);
         lit=mix(lit,lit*vec3(.79,.94,1.03),smoothstep(3.0,15.0,d));
         haze=mix(lit,haze,smoothstep(1.2,25.0,d));
       }else{
         float ripples=sin(p.x*5.0+p.y*3.6+uTime*2.8+sin(p.y*2.5-uTime)*.8);
-        float glints=pow(max(0.0,ripples),7.0);
+        float glints=smoothstep(.89,.95,ripples)*.50;
         vec3 glow=vec3(.19,.46,.37)+caustic*.45+glints*vec3(.17,.24,.19);
         haze=mix(glow,haze,smoothstep(.25,17.0,d));
       }
@@ -244,18 +275,18 @@ window.RiverGraphics = (() => {
           const sweep=sine(xx*2.46+sineZ);
           const cross=sine(zz*3.20+sine(xx*1.93+time*.76)*1.6-time*1.06);
           const level=sweep*sweep*cross*cross;
-          const light=level*level*level*level;
+          const light=clamp((level-.63)*4,0,1)*.38;
           let r,g,b;
           if(bed) {
             const at=(row+(Math.floor(xx*120)&255))<<2;
-            const field=.82+.11*sine(xx*.44+zz*.34)+.09*sine(zz*.89+xx*.48);
+            const field=.90+.12*sine(xx*.44+zz*.34)+.07*sine(zz*.89+xx*.48);
             r=gravel[at]*.73*field+light*81;
             g=gravel[at+1]*.91*field+light*105;
             b=gravel[at+2]*.70*field+light*58;
           } else {
             const rip=sine(xx*4.64+zz*3.66+time*2.8);
             const high=Math.max(0,rip);
-            const gloss=high*high*high*high*high;
+            const gloss=clamp((high-.81)*7,0,1)*.57;
             r=47+gloss*50+light*72;
             g=110+gloss*67+light*80;
             b=93+gloss*52+light*70;
@@ -305,9 +336,14 @@ window.RiverGraphics = (() => {
       vec4 skin=texture2D(uSkin,vUV);
       if(skin.a<.10) discard;
       vec3 n=normalize(vNormal);
-      float light=abs(dot(n,normalize(vec3(.30,.71,-.69))));
-      float wet=pow(light,11.0)*.15*(1.0-smoothstep(.34,.81,vUV.y));
-      vec3 color=skin.rgb*vec3(.91,1.02,.91)*(.69+light*.32)+vec3(.16,.33,.29)*wet;
+      float light=max(0.0,dot(n,normalize(vec3(.30,.71,-.69))));
+      float band=.53+step(.26,light)*.25+step(.60,light)*.34;
+      float value=dot(skin.rgb,vec3(.22,.68,.10));
+      float tone=floor(value*11.0+.48)/11.0;
+      vec3 color=(vec3(tone)+(skin.rgb-value)*1.48)*vec3(1.07,1.17,.97)*band;
+      color+=step(.87,light)*vec3(.12,.14,.081);
+      float rim=1.0-smoothstep(.11,.26,abs(n.z));
+      color=mix(color,vec3(.072,.137,.112),rim*.83);
       gl_FragColor=vec4(color,skin.a);
     }`;
 
@@ -401,27 +437,20 @@ window.RiverGraphics = (() => {
     g.closePath();g.fillStyle=fill;g.fill();
   }
 
-  function anchor(style,w,h) {
-    const grain=document.createElement("canvas");
-    grain.width=grain.height=128;
-    grain.getContext("2d").drawImage(style,0,0,128,128);
-    return grain;
-  }
-
   class Props {
-    constructor(granite) {
+    constructor() {
+      this.coverCache=new WeakMap();
       this.rocks=[];
       this.grass=[];
       this.piles=[];
-      this.stones=anchor(granite);
       const rand=seeded(8654201);
-      for(let i=0;i<142;i++) {
+      for(let i=0;i<112;i++) {
         const x=-20+rand()*40,z=1+rand()*35;
         const wide=.16+rand()*.57, high=wide*(.33+rand()*.55);
         this.rocks.push(this.rock(x,z,wide,high,rand));
       }
       for(const [side,start] of [[-7.5,5],[1.4,7],[10.7,5]]) {
-        for(let i=0;i<16;i++) {
+        for(let i=0;i<11;i++) {
           const z=start+i*1.4,x=side+(rand()-.5)*4.7;
           const wide=.24+rand()*.92;
           if(i%3===0) this.rocks.push(this.rock(x,z,wide,wide*(.38+rand()*.27),rand));
@@ -434,7 +463,7 @@ window.RiverGraphics = (() => {
       this.particles=Array.from({length:128},()=>[-22+rand()*44,-.22-rand()*3.12,rand()*43,rand(),rand()]);
     }
 
-    rock(x,z,r,h,rng) {
+    rock(x,z,r,h,rng,mound=false) {
       const ring=[];
       const top=[x+r*.22,BED+h,z-r*.07];
       const base=[];
@@ -450,26 +479,57 @@ window.RiverGraphics = (() => {
         triangles.push([top,ring[n],ring[i],bright]);
         triangles.push([ring[i],base[i],base[n],bright*.72],[ring[i],base[n],ring[n],bright*.74]);
       }
-      return {x,z,h,r,triangles,span:.72+rng()*.28};
+      return {x,z,h,r,triangles,mound,span:.72+rng()*.28};
     }
 
-    queue(camera,time,area) {
+    coverArt(cover) {
+      if(this.coverCache.has(cover))return this.coverCache.get(cover);
+      const rand=seeded(918721);
+      const rocks=[],grass=[],wood=[];
+      for(const site of cover) {
+        if(site.type==="timber"){wood.push(site);continue;}
+        if(site.type!=="weeds") {
+          rocks.push(this.rock(site.x,site.z,site.r,site.h,rand,site.type==="mound"));
+          if(site.type==="rock") {
+            rocks.push(this.rock(site.x+site.r*1.3,site.z+.38,site.r*.51,site.h*.64,rand));
+            continue;
+          }
+        }
+        const count=site.type==="weeds"?9:3;
+        for(let i=0;i<count;i++) {
+          const angle=rand()*TAU,radius=site.r*(.33+rand()*.63);
+          grass.push([site.x+Math.cos(angle)*radius,site.z+Math.sin(angle)*radius,.43+rand()*site.h,angle,.57+rand()*.30]);
+        }
+      }
+      const art={rocks,grass,wood};
+      this.coverCache.set(cover,art);
+      return art;
+    }
+
+    queue(camera,time,area,cover) {
       const delta=camera.bed-BED;
       const c={...camera,project:([x,y,z])=>camera.project([x,y+delta,z])};
       const out=[],{project,eye,width,height}=c;
-      for(const rock of this.rocks) {
+      const {rocks,grass,wood}=this.coverArt(cover);
+      for(const rock of [...this.rocks,...rocks]) {
         if(Math.abs(rock.x-eye[0])>14 || rock.z<eye[2]-.9) continue;
         const p=project([rock.x,BED+rock.h*.43,rock.z]);
         if(!p || p[2]>27 || p[0]<-300 || p[0]>width+300 || p[1]<-30 || p[1]>height+170) continue;
         out.push({depth:p[2],draw:g=>this.drawRock(g,c,rock,p)});
       }
-      for(const [index,blade] of this.grass.entries()) {
-        if(area==="channel" && index%7!==0)continue;
+      for(const [index,blade] of [...grass,...this.grass].entries()) {
+        if(area==="channel" && index>=grass.length && index%7!==0)continue;
         const [x,z,b]=blade;
         if(Math.abs(x-eye[0])>12 || z<eye[2]-.5)continue;
         const p=project([x,BED+b*.4,z]);
         if(!p||p[2]>23||p[0]<-160||p[0]>width+160||p[1]<-30||p[1]>height+150) continue;
         out.push({depth:p[2],draw:g=>this.drawGrass(g,c,blade,p,time)});
+      }
+      for(const site of wood) {
+        const p=project([site.x,BED+site.h*.68,site.z]);
+        if(p && p[2]<27 && p[0]>-420 && p[0]<width+420 && p[1]<height+220) {
+          out.push({depth:p[2],draw:g=>this.drawTimber(g,c,site)});
+        }
       }
       for(const [x,z] of ["narrows","cottage"].includes(area)?this.piles:[]) {
         const p=project([x,-1.6,z]);
@@ -494,16 +554,34 @@ window.RiverGraphics = (() => {
       }
       faces.sort((a,b)=>b[2]-a[2]);
       const dist=clamp((p[2]-2)/29,0,.70);
+      const palette=rock.mound?[119,110,65]:[95,116,101];
       for(const [points,light] of faces) {
-        g.save();
-        shape(g,points,"#65664f");
-        g.clip();
-        const width=rock.r*p[3]*2.3,height=rock.h*p[3]*1.9;
-        if(p[2]<12) g.drawImage(this.stones,p[0]-width*.54,p[1]-height*.55,width,height);
-        shape(g,points,"rgba(24,43,26,"+(1-light*.87)+")");
-        if(dist>.02) shape(g,points,"rgba(25,71,66,"+dist+")");
-        g.restore();
+        const lightBand=Math.round(light*5)/5;
+        const highlight=!rock.mound && light>.75 && p[2]<10 ? 15 : 0;
+        const tone=palette.map((v,i)=>Math.round(v*lightBand+(i===1?25:16)-dist*30+highlight));
+        shape(g,points,"rgb("+tone.join(",")+")");
       }
+    }
+
+    drawTimber(g,c,site) {
+      const ux=Math.cos(site.angle),uz=Math.sin(site.angle);
+      const point=(along,height,side=0)=>c.project([
+        site.x+ux*along-uz*side,BED+height,site.z+uz*along+ux*side]);
+      const {r,h}=site;
+      const log=(a,b,diameter)=>{
+        if(!a||!b)return;
+        const start=Math.max(.8,diameter*a[3]),end=Math.max(.6,diameter*b[3]);
+        const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy)||1;
+        const nx=dy/length,ny=-dx/length;
+        const offset=(p,width)=>[p[0]+nx*width,p[1]+ny*width];
+        shape(g,[offset(a,start*.53),offset(b,end*.53),offset(b,-end*.53),offset(a,-start*.53)],"#453e30");
+        shape(g,[offset(a,start*.44),offset(b,end*.44),offset(b,end*.06),offset(a,start*.06)],"#7a6950");
+        shape(g,[offset(a,-start*.16),offset(b,-end*.16),offset(b,-end*.31),offset(a,-start*.31)],"#595543");
+      };
+      log(point(-r,h*.55),point(r,h*.46),h*.91);
+      log(point(-r*.43,h*.62),point(-r*.76,h*1.88,.38),h*.30);
+      log(point(r*.22,h*.68),point(r*.55,h*1.53,-.44),h*.27);
+      log(point(r*.51,h*.39),point(r*.80,h*.24,.64),h*.27);
     }
 
     drawGrass(g,c,blade,p,time) {
@@ -522,7 +600,10 @@ window.RiverGraphics = (() => {
         g.bezierCurveTo(mid[0]+leaf*.69,mid[1]-leaf*.40,mid[0]+leaf*.68,mid[1]+leaf*1.39,root[0]+leaf*.26,root[1]);
         const shade=g.createLinearGradient(root[0],root[1],tip[0],tip[1]);
         shade.addColorStop(0,"#264936");
-        shade.addColorStop(.52,i%2?"#628547":"#507a43");
+        shade.addColorStop(.31,"#264936");
+        shade.addColorStop(.32,i%2?"#628547":"#507a43");
+        shade.addColorStop(.76,i%2?"#628547":"#507a43");
+        shade.addColorStop(.77,"#a2ae65");
         shade.addColorStop(1,"#a2ae65");
         g.fillStyle=shade;g.fill();
         if(p[2]<8){
@@ -557,5 +638,5 @@ window.RiverGraphics = (() => {
     }
   }
 
-  return {camera, Water, Fish, Props};
+  return {camera, Water, Fish, Props, coverAt, coverDistance};
 })();

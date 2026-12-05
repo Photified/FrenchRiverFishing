@@ -259,8 +259,8 @@ window.RiverLures = (() => {
       for(const {A,B,C,mat} of faces){
         const n=unit(cross(subtract(B.p,A.p),subtract(C.p,A.p)));
         const d=n[0]*-.32+n[1]*.59+n[2]*-.74;
-        const diffuse=.72+Math.abs(d)*.34;
-        const spec=Math.pow(Math.abs(d),13)*mat.shine*82;
+        const diffuse=Math.abs(d)>.66?1.11:Math.abs(d)>.33?.92:.69;
+        const spec=(Math.abs(d)>.85?1:0)*mat.shine*53;
         const [r,gc,b]=mat.base.map((u,i)=>clamp((u*diffuse+spec)*(i===2?1.01:1),0,255)|0);
         g.fillStyle=mat.alpha?`rgba(${r},${gc},${b},${mat.alpha})`:`rgb(${r},${gc},${b})`;
         g.beginPath();g.moveTo(A.x,A.y);g.lineTo(B.x,B.y);g.lineTo(C.x,C.y);g.closePath();

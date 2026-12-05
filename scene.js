@@ -8,20 +8,23 @@ window.BassScene = (() => {
   const ease = n => n * n * (3 - 2 * n);
   const TAU_HALF = Math.PI;
   const poses = {
-    ready:{hip:[.429,.958],grip:[.737,.416],mask:[.041,.039]},
-    aim:{hip:[.477,.935],grip:[.778,.514],mask:[.039,.035]},
-    load:{hip:[.424,.938],grip:[.568,.285],mask:[.031,.037]},
-    back:{hip:[.523,.959],grip:[.238,.240],mask:[.036,.043]},
-    swing:{hip:[.454,.946],grip:[.755,.199],mask:[.035,.037]},
-    release:{hip:[.453,.980],grip:[.805,.118],mask:[.033,.039]},
-    settle:{hip:[.422,.946],grip:[.827,.503],mask:[.039,.037]},
-    lip:{hip:[.332,.940]},
-    lift:{hip:[.298,.940]},
-    show:{hip:[.325,.944]},
-    hold:{hip:[.356,.944]},
-    "perch-lift":{hip:[.35,.945]},"perch-show":{hip:[.32,.944]},
-    "walleye-lift":{hip:[.34,.945]},"walleye-show":{hip:[.26,.944]},
-    "pike-lift":{hip:[.32,.945]},"pike-show":{hip:[.23,.944]}
+    "ready":{hip:[0.369,.958],grip:[0.892,0.404],mask:[.066,.048]},
+    "aim":{hip:[0.375,.958],grip:[0.901,0.528],mask:[.066,.048]},
+    "load":{hip:[0.486,.958],grip:[0.806,0.301],mask:[.066,.048]},
+    "back":{hip:[0.62,.958],grip:[0.164,0.226],mask:[.066,.048]},
+    "swing":{hip:[0.387,.958],grip:[0.888,0.183],mask:[.066,.048]},
+    "release":{hip:[0.403,.958],grip:[0.891,0.098],mask:[.066,.048]},
+    "settle":{hip:[0.326,.958],grip:[0.92,0.495],mask:[.066,.048]},
+    "lip":{hip:[0.272,.958]},
+    "lift":{hip:[0.243,.958]},
+    "show":{hip:[0.297,.958]},
+    "hold":{hip:[0.338,.958]},
+    "perch-lift":{hip:[0.287,.958]},
+    "perch-show":{hip:[0.284,.958]},
+    "walleye-lift":{hip:[0.286,.958]},
+    "walleye-show":{hip:[0.268,.958]},
+    "pike-lift":{hip:[0.293,.958]},
+    "pike-show":{hip:[0.249,.958]}
   };
   const poseNames=Object.keys(poses);
   const landingPoses={smallmouth:["lip","lift","hold","show"],
@@ -112,10 +115,12 @@ window.BassScene = (() => {
       this.waterPan = 0;
       this.wetEye = null;
       this.grain = weathered(6852);
+      this.reduceMotion=matchMedia("(prefers-reduced-motion: reduce)");
+      this.lastWelcomeFrame=-Infinity;
       const textures = window.RiverFileTextures ?? (location.protocol === "file:" ? fileTextures() : undefined);
       const places=["channel","lilies","cove","narrows"];
       const species=Object.keys(window.RiverSpeciesModels);
-      const files = ["smallmouth","smallmouth-angles","river-gravel","granite-material","boat-materials","boat-hull",
+      const files = ["smallmouth","smallmouth-angles","river-gravel","boat-materials","boat-hull",
         "cottage-overhead",cottagePhoto,"paul-welcome","paul-guide","paul-weigh-in","paul-celebrate",
         ...poseNames.map(name => "angler-"+name),...places.map(name=>"water-"+name),
         ...species.flatMap(name=>[name+"-skin",name+"-angles"])];
@@ -129,7 +134,7 @@ window.BassScene = (() => {
               window.RiverSpeciesModels[name]);
           }
           this.water = new window.RiverGraphics.Water(art["river-gravel"]);
-          this.props = new window.RiverGraphics.Props(art["granite-material"]);
+          this.props = new window.RiverGraphics.Props();
           this.boatView.setArt(art["boat-materials"],art["boat-hull"],art["cottage-overhead"]);
           this.images=art;
         });
@@ -143,13 +148,23 @@ window.BassScene = (() => {
       if (!w || !h) return null;
       const pixelRatio = Math.min(devicePixelRatio || 1,1.65,Math.sqrt(1500000/(w*h)));
       const width = Math.round(w*pixelRatio), height = Math.round(h*pixelRatio);
-      if (canvas.width!==width || canvas.height!==height) {
+      const resized=canvas.width!==width || canvas.height!==height;
+      if (resized) {
         canvas.width=width; canvas.height=height;
       }
       g.setTransform(pixelRatio,0,0,pixelRatio,0,0);
       g.lineCap="round"; g.lineJoin="round";
       if (!this.images) { g.fillStyle="#152522";g.fillRect(0,0,w,h); return null; }
-      if(state.home){this.cottageWelcome(w,h,state.welcomeHost);return null;}
+      if(state.home){
+        const motion=this.reduceMotion.matches?0:time;
+        if(resized || !this.wasHome || motion-this.lastWelcomeFrame>=1/32) {
+          this.cottageWelcome(w,h,motion);
+          this.lastWelcomeFrame=motion;
+        }
+        this.wasHome=true;
+        return null;
+      }
+      this.wasHome=false;
       if(state.boat){this.boatView.draw(g,w,h,state.boat,time,dt);return null;}
       if (state.underwater && state.lure) {
         this.underwater(state,time,dt,w,h);
@@ -158,31 +173,52 @@ window.BassScene = (() => {
       return this.surface(state,time,dt,w,h);
     }
 
-    cottageWelcome(w,h,host) {
+    cottageWelcome(w,h,time) {
       const {g}=this;
-      const photo=this.images[cottagePhoto],paul=this.images["paul-welcome"];
+      const art=this.images[cottagePhoto];
       const portrait=w<h*.87;
-      // Keep the host's feet pinned to the same spot on the actual dock as the camera crops.
-      const dockX=photo.width*.650,dockY=photo.height*.629;
-      const scale=Math.max(w/(photo.width*.69),h/(photo.height*(portrait?.68:.53)));
+      const frameWidth=1448,frameHeight=1086;
+      const scale=Math.max(w/(frameWidth*(portrait?.64:.83)),h/(frameHeight*(portrait?.80:.64)));
       const sourceWidth=w/scale,sourceHeight=h/scale;
-      const sourceX=clamp(dockX-sourceWidth*(portrait?.74:.75),0,photo.width-sourceWidth);
-      const sourceY=clamp(dockY-sourceHeight*(portrait?.81:.815),0,photo.height-sourceHeight);
-      g.drawImage(photo,sourceX,sourceY,sourceWidth,sourceHeight,0,0,w,h);
-      if(!host)return;
-      const size=photo.height*.125*scale;
-      const width=size*paul.width/paul.height;
-      const x=(dockX-sourceX)*scale,y=(dockY-sourceY)*scale;
-      const left=x-width*.52;
-      for(const foot of [.295,.689]){
-        const contact=left+width*foot;
-        const shadow=g.createRadialGradient(contact,y,0,contact,y,width*.17);
-        shadow.addColorStop(0,"#202c35a9");shadow.addColorStop(1,"#25384700");
-        ellipse(g,contact+2*scale,y,width*.17,size*.016,shadow);
-      }
+      const sourceX=clamp(frameWidth*.70-sourceWidth*(portrait?.67:.77),0,frameWidth-sourceWidth);
+      const sourceY=clamp(frameHeight*.675-sourceHeight*(portrait?.77:.69),0,frameHeight-sourceHeight);
       g.save();
-      g.filter="saturate(.87) brightness(.96)";
-      g.drawImage(paul,left,y-size*.993,width,size);
+      g.translate(-sourceX*scale,-sourceY*scale);
+      g.scale(scale,scale);
+      g.drawImage(art,0,0,frameWidth,frameHeight);
+      if(!this.reduceMotion.matches){
+        // The bands distort the illustrated reflections while keeping the dock solid.
+        for(let y=788;y<frameHeight;y+=12) {
+          const rows=Math.min(13,frameHeight-y);
+          const wave=(y-788)/298;
+          const dx=Math.sin(y*.062-time*2.8)*(1+wave*11)+Math.cos(y*.029+time*1.62)*wave*4;
+          const dy=Math.sin(y*.105+time*2.1)*wave*2.3;
+          g.drawImage(art,14,clamp(y+dy,0,frameHeight-rows),frameWidth-28,rows,14+dx,y,frameWidth-28,rows);
+        }
+        // Bend visible branches around their trunks with a small pivot.
+        for(const [x,y,rx,ry,px,py,pace] of [
+          [132,260,108,101,126,310,1.24],[430,269,117,81,442,330,1.6],
+          [984,306,85,107,996,396,1.39],[1282,475,79,81,1304,535,1.5]
+        ]) {
+          g.save();
+          g.beginPath();g.ellipse(x,y,rx,ry,0,0,TAU);g.clip();
+          g.translate(px,py);
+          g.rotate(Math.sin(time*pace+px)*.016+Math.sin(time*2.9+py)*.006);
+          g.drawImage(art,-px,-py,frameWidth,frameHeight);
+          g.restore();
+        }
+        // Warp only the few pixels around the flag, with movement increasing from the hoist.
+        for(let x=825;x<869;x+=2) {
+          const edge=(x-825)/44, shift=Math.sin(time*5.8-edge*4.3)*edge*5.4;
+          g.drawImage(art,x,373,2,67,x,373+shift,2.4,67);
+        }
+        for(let index=0;index<8;index++) {
+          const age=(time*.50+index/8)%1;
+          const x=698+age*84+Math.sin(age*9+index)*4,y=401-age*85;
+          const opacity=Math.sin(age*Math.PI)*.18;
+          ellipse(g,x,y,4+age*16,3+age*5,"rgba(227,241,221,"+opacity+")");
+        }
+      }
       g.restore();
     }
 
@@ -252,7 +288,7 @@ window.BassScene = (() => {
       const bob=Math.sin(time*1.17)*h*.005;
       this.deck(w,h,x,bob);
       if(!name)return null;
-      const pose=poses[name], image=this.images["angler-"+name];
+      const pose=poses[name],image=this.images["angler-"+name];
       const y=h*1.005+bob;
       const size=Math.min(h*(catching?.625:.61),w*(catching?.84:.80));
       const lean=cast?Math.sin(t*Math.PI)*.045:catching?Math.sin(time*1.5)*.011:state.rod*.032+Math.sin(time*1.83)*.011;
@@ -446,9 +482,9 @@ window.BassScene = (() => {
       const pitch=.187+(fighting?.026:0);
       const camera=window.RiverGraphics.camera(this.wetEye,pitch,w,h,-state.bedDepth);
       this.water.draw(g,camera,time,false,0,0);
-      const objects=this.props.queue(camera,time,state.area);
+      const objects=this.props.queue(camera,time,state.area,state.cover);
       const lineIn=[w*(.27+state.rod*.15),-h*.07];
-      const slack=hasBait?clamp(.57-state.tension,0,.45)*h*.17:h*.057;
+      const slack=hasBait?clamp(.57-state.tension,0,.45)*h*.17:state.phase==="snag"?(1-state.tension)*h*.024:h*.057;
       const drawLine=(ctx,x,y)=>curve(ctx,lineIn,
         [lerp(lineIn[0],x,.52),lerp(lineIn[1],y,.49)+slack],
         [x,y],"#e2f2dcaa",Math.max(.9,w*.00118));
@@ -488,6 +524,18 @@ window.BassScene = (() => {
           ctx.restore();
         }});
       }
+      if(!hasBait) {
+        const point=camera.project(state.lure);
+        if(point) {
+          const [x,y,depth,scale]=point;
+          const width=clamp(scale*(state.lureIndex===1?.35:.30),19,h*.126);
+          const pose=this.lurePose(state,time,dt);
+          objects.push({depth,draw:ctx=>{
+            drawLine(ctx,x,y);
+            this.lures.draw(ctx,x,y,width,state.lureIndex,pose);
+          }});
+        }
+      }
       objects.sort((a,b)=>b.depth-a.depth);
       for(const object of objects) object.draw(g);
       this.props.motes(g,camera,time);
@@ -498,12 +546,6 @@ window.BassScene = (() => {
         if(mouth && fighting && state.burstAge<.39) this.splash(...mouth,state.burstAge*.88,Math.min(w,h)*.16);
         return;
       }
-      const lure=camera.project(state.lure);
-      if(!lure)return;
-      const [x,y,,scale]=lure;
-      drawLine(g,x,y);
-      const width=clamp(scale*(state.lureIndex===1?.35:.30),19,h*.126);
-      this.lures.draw(g,x,y,width,state.lureIndex,this.lurePose(state,time,dt));
     }
   }
 

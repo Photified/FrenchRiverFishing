@@ -6,7 +6,7 @@
   const mix = (a, b, amount) => a + (b - a) * amount;
   const amount = value => value.toFixed(2);
   const river=window.FrenchRiver;
-  const {Tournament,habitats,choose,sessionLength,weight}=window.FishingTournament;
+  const {Tournament,species,habitats,choose,sessionLength,weight}=window.FishingTournament;
   const spots = [
     {name:"Left bank",x:-7.3,z:16.5,depth:.79,weight:.6},
     {name:"Straight ahead",x:1.0,z:21,depth:1,weight:0},
@@ -14,11 +14,11 @@
   ];
   const cottageTargets=["Granite shelf","Cove mouth","Dock edge"];
   const lures = [
-    {name:"Paddle Tail",speed:2.02,sink:.65,reach:5.1,lift:.31,dart:1.5,hint:"Steady swim or let it sink."},
+    {name:"Paddle Tail",speed:2.02,sink:.85,reach:5.1,lift:.31,swimDepth:1.15,dart:1.5,hint:"Steady swim or let it sink."},
     {name:"Jerkbait",speed:2.25,sink:-.049,reach:1.62,lift:-.59,dart:3.1,hint:"Twitch and pause above cover."},
-    {name:"Blade Jig",speed:1.63,sink:1.56,reach:12.7,lift:.73,dart:.92,hint:"Let it hit bottom, then hop it."},
+    {name:"Blade Jig",speed:1.63,sink:1.86,reach:13.8,lift:.26,dart:.92,hint:"Let it hit bottom, then reel in short bursts."},
     {name:"Spinnerbait",speed:2.31,sink:.48,reach:3.15,lift:.42,dart:1.4,hint:"Slow-roll along the weed edge."},
-    {name:"Micro Spoon",speed:1.79,sink:.85,reach:7.1,lift:.61,dart:1.72,hint:"Flutter it down to schooling fish."}
+    {name:"Micro Spoon",speed:1.79,sink:1.14,reach:12.2,lift:.48,dart:1.72,hint:"Flutter it down to schooling fish."}
   ];
   const getStorage = (key, fallback) => {
     try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -119,6 +119,9 @@
   const audio = new GameSound();
   const boat={...river.start};
   const pockets=new Map();
+  const lostLures=new Set(), testedCover=new Set();
+  let cover=[],snag=null;
+  const {coverAt,coverDistance}=window.RiverGraphics;
   let tournament=null,boatMode=false,water=river.spot(boat.x,boat.z),nextBoatHud=0;
   let chartStamp=-1;
   const records=getStorage("frb.tournament.records",{});
@@ -236,10 +239,11 @@
 
   function howToPlay(fromPause = false) {
     showDialog(fromPause ? "helpPaused" : "help", "Paul’s fishing guide", `
-      <p>Try the granite shelf or the edge of my dock first. If it’s quiet here, take the boat out and try a different depth.</p>
+      <p>Try the granite shelf or the edge of my dock first. For walleye, let a Blade Jig reach bottom near rock or a channel edge, then take a few turns of the reel and pause.</p>
       <ol>
         <li><b>Drive the boat.</b> Use ↑ for throttle, ↓ for reverse and ←/→ to steer. Switch to Fishing View wherever you stop.</li>
-        <li><b>Cast and retrieve.</b> Aim with ←/→ or drag the marker. Hold and release ↑ to cast. Hold ↓ to reel and tap Twitch to work the lure.</li>
+        <li><b>Cast and retrieve.</b> Aim with ←/→ or drag the marker. Hold and release ↑ to cast. Hold ↓ to reel. Tap ←/→ to flick the lure, or use Twitch.</li>
+        <li><b>Free a snag.</b> Tap the arrow shown when the needle enters the green. Land three tugs before time runs out. Three bad tugs or a timeout cost that lure for the tournament.</li>
         <li><b>Set the hook.</b> Wait until you see BITE, then hit ↑, tap Set Hook or swipe up. Ease off the reel during runs and pull the rod against the fish.</li>
         <li><b>Weigh in.</b> Your three heaviest qualifying fish from each five-minute session count. The highest combined weight after three sessions wins.</li>
       </ol>
@@ -263,7 +267,7 @@
     $("home").hidden = mode !== "home";
     $("game").hidden = mode !== "game";
     $("results").hidden = mode !== "results";
-    $("lake").setAttribute("aria-label",mode==="home"?"Paul on his dock at Paul’s Cottage":
+    $("lake").setAttribute("aria-label",mode==="home"?"Paul’s Cottage overlooking the French River":
       mode==="results"?"Dockside weigh-in at Paul’s Cottage":"French River fishing view");
     syncOrientation();
   }
@@ -284,14 +288,16 @@
     const event=$("event").value;
     const name=$("event").selectedOptions[0].textContent;
     const bag=event==="open"?"Any of the four species counts today.":"Today, only your "+name+" count.";
+    const tackle=event==="walleye"?"<p>I’ve tied on a Blade Jig. Let it reach bottom, then reel a little and pause.</p>":"";
     showDialog("briefing","Tournament briefing",
       "<p>We’re starting here at the cottage. Fish by the dock or take the boat out.</p>"+
-      "<p>"+bag+" You’ve got five minutes per session. Bring me your three heaviest qualifying fish each round, and I’ll keep the standings over all three.</p>","welcome");
+      "<p>"+bag+" You’ve got five minutes per session. Bring me your three heaviest qualifying fish each round, and I’ll keep the standings over all three.</p>"+tackle,"welcome");
     buttonInDialog("Start session 1",()=>{
       dismissDialog();
       tournament=new Tournament(event);
+      lostLures.clear();
       Object.assign(boat,river.start);
-      lureIndex=0;
+      lureIndex=event==="walleye"?2:0;
       startSession();
     });
     buttonInDialog("Back",dismissDialog,false);
@@ -304,8 +310,7 @@
     boatMode=false;
     boat.speed=0;
     pockets.clear();
-    setWater();
-    selected=water.area==="cottage"?2:0;
+    setWater(true);
     setMode("game");
     ready(water.area==="cottage"?"Try the dock edge or take the boat out.":undefined);
     syncHud();
@@ -400,7 +405,7 @@
   function setPhase(next) {
     phase = next;
     phaseStarted = elapsed;
-    const available = ["ready", "retrieve", "strike", "fight"].includes(phase);
+    const available = ["ready", "retrieve", "strike", "fight", "snag"].includes(phase);
     const action = $("action");
     $("spot-picker").hidden = boatMode || phase !== "ready";
     $("aim-marker").hidden = boatMode || phase !== "ready";
@@ -412,24 +417,26 @@
     $("left").disabled = !boatMode && phase === "strike";
     $("up").disabled = !boatMode && phase !== "ready" && phase !== "strike";
     $("down").disabled = !boatMode && phase !== "retrieve" && phase !== "fight";
-    $("up").setAttribute("aria-label",boatMode?"Throttle":phase==="strike"?"Set hook":"Cast");
+    $("up").setAttribute("aria-label",boatMode?"Throttle":phase==="strike"?"Set hook":lostLures.size===lures.length?"Weigh in":"Cast");
     $("down").setAttribute("aria-label",boatMode?"Reverse":"Reel");
     $("left").setAttribute("aria-label",boatMode?"Steer left":"Rod left");
     $("right").setAttribute("aria-label",boatMode?"Steer right":"Rod right");
-    $("lure").disabled = phase !== "ready";
+    $("lure").disabled = phase !== "ready" || lostLures.size >= lures.length-1;
     $("lure-caption").textContent = phase === "ready" ? "Tap to switch" : "Equipped";
     $("secondary").hidden = phase !== "retrieve" || recall;
     $("recall").hidden = phase !== "retrieve" || recall;
     $("action").disabled = recall;
     $("fight-meter").hidden = phase !== "fight";
+    $("snag-meter").hidden = phase !== "snag";
     $("lure-readout").hidden = phase !== "retrieve" && phase !== "strike";
     $("catch-card").hidden = phase !== "landed";
     $("hook-meter").hidden = phase !== "strike";
-    action.hidden = !available;
+    action.hidden = !available || phase==="snag";
     action.classList.toggle("strike", false);
     action.classList.remove("held");
     const phrases = {
-      ready: ["CAST", "Hold + release"], retrieve: ["REEL", "Hold to reel"],
+      ready: lostLures.size===lures.length ? ["WEIGH IN", "No lures left"] : ["CAST", "Hold + release"],
+      snag: ["TUG", "Use ← or →"], retrieve: ["REEL", "Hold to reel"],
       strike: ["SET HOOK", "Watch the fish"], fight: ["REEL", "Ease off on runs"]
     };
     if (available) {
@@ -443,26 +450,44 @@
     selected = index;
     const spot = spots[selected];
     aim = [spot.x, spot.z];
+    const floor=bedDepth();
+    for(const fish of school) {
+      if(fish.waterDepth===floor || fish.gone)continue;
+      fish.home[1]=habitatY(fish.kind,fish.depthPreference,floor);
+      fish.position[1]=fish.home[1];
+      fish.waterDepth=floor;
+    }
     updateWaterHud();
     spotButtons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
   }
 
   function syncLure() {
-    $("lure-name").textContent = lures[lureIndex].name;
+    const count=lures.length-lostLures.size;
+    $("lure-name").textContent = count ? lures[lureIndex].name : "No lures left";
+    if(phase==="ready")$("lure-caption").textContent=count>1 ? count+" left · Switch" : count ? "Last lure" : "Weigh in";
+    $("lure").setAttribute("aria-label",count+" lures remaining");
     $("lure-mark").classList.toggle("jerk", lureIndex === 1);
   }
 
+  function bedDepth() {
+    return Math.max(.88,water.depth*spots[selected].depth);
+  }
+
   function updateWaterHud() {
-    const depth=boatMode?water.depth:water.depth*spots[selected].depth;
+    const depth=boatMode?water.depth:bedDepth();
     $("current-spot").textContent=water.name;
     $("water-info").textContent=habitats[water.area].name+" · "+Math.round(depth*3.28)+" ft";
   }
 
-  function setWater() {
+  function setWater(resetTarget=false) {
     water=river.spot(boat.x,boat.z);
+    if(resetTarget)selected=water.area==="cottage"?2:0;
     const cell=Math.floor(boat.x/78)+":"+Math.floor(boat.z/78)+":"+water.area;
-    if(!pockets.has(cell))pockets.set(cell,stockRiver());
-    school=pockets.get(cell);
+    if(!pockets.has(cell)) {
+      const sites=coverAt(water.area,cell,spots);
+      pockets.set(cell,{cover:sites,school:stockRiver(sites)});
+    }
+    ({cover,school}=pockets.get(cell));
     spotButtons.forEach((button,i)=>{button.textContent=water.area==="cottage"?cottageTargets[i]:spots[i].name;});
   }
 
@@ -470,7 +495,7 @@
     $("app").dataset.view=boatMode?"boat":"fishing";
     $("chart-panel").hidden=!boatMode;
     $("view-switch").textContent=boatMode?"Fishing view":"Boat view";
-    $("lake").setAttribute("aria-label",mode!=="game"?"Paul on his dock at Paul’s Cottage":
+    $("lake").setAttribute("aria-label",mode!=="game"?"Paul’s Cottage overlooking the French River":
       boatMode?"Overhead view of the French River from your boat":"Fishing view at "+water.name);
     if(boatMode)$("boat-speed").textContent="0 km/h";
     updateWaterHud();
@@ -489,7 +514,7 @@
 
   function ready(message) {
     clearInput();
-    flight=null; lure=null; fish=[]; fight=null; strike=null; landing=null; recall=false; retrieveSpeed=0; hookGrace=0;
+    flight=null; lure=null; fish=[]; fight=null; strike=null; landing=null; snag=null; recall=false; retrieveSpeed=0; hookGrace=0;
     school.forEach(bass=>{bass.interest=0; bass.engaged=0; bass.examined=false; bass.lunging=false;});
     castCharge = 0; rod = 0; rodTarget = 0;
     setPhase("ready");
@@ -497,26 +522,40 @@
     pickSpot(selected);
     syncLure();
     if (mode === "game" && !boatMode && $("rotate").hidden) $("action").focus({preventScroll:true});
-    tip(message || "Aim near cover and cast");
+    tip(message || (lostLures.size===lures.length?"You’re out of tackle. Weigh in your bag.":"Aim near cover and cast"));
   }
 
-  function stockRiver() {
+  function habitatY(kind,preference,bottom) {
+    const clearance=kind.bottomClearance;
+    const preferredDepth=clearance===undefined ? kind.depth+(preference-.5)*1.46 :
+      bottom-clearance-preference*.39;
+    return -clamp(preferredDepth,.38,bottom-.28);
+  }
+
+  function stockRiver(sites) {
     const population=[];
+    const floor=bedDepth();
+    const weights=habitats[water.area].weights;
+    const target=tournament?.target;
+    const likelyTarget=species[target] && (weights[target]>=12 || (target==="walleye" && water.area==="cottage"));
     for(let spotIndex=0;spotIndex<spots.length;spotIndex++) {
       const spot=spots[spotIndex];
-      const number=2+Math.floor(Math.random()*3);
+      const number=4+Math.floor(Math.random()*2);
+      const anchors=sites.filter(site=>site.lane===spotIndex);
       for(let i=0;i<number;i++) {
         const band=i%2===0 ? -1 : 1;
-        const kind=choose(habitats[water.area].weights);
-        const floor=Math.max(.85,water.depth*spot.depth);
-        const depth=-Math.min(floor-.34,kind.depth);
-        const x=spot.x+band*(.43+Math.random()*3.45);
-        const z=spot.z+(i-(number-1)*.5)*1.74+(Math.random()-.5)*3.1;
-        const y=clamp(depth+(Math.random()-.5)*1.80,-floor+.25,-.38);
+        const kind=likelyTarget && spotIndex===selected && i===0 ? species[target] : choose(weights);
+        const depthPreference=Math.random();
+        const anchor=anchors[i%anchors.length];
+        const x=anchor.x+band*(.48+Math.random()*1.55);
+        const z=anchor.z+(Math.random()-.5)*2.9;
+        const y=habitatY(kind,depthPreference,floor);
         const position=[x,y,z];
+        const neighbor=sites[((spotIndex+(spotIndex===2?2:1))%spots.length)*3+1];
+        const roam=i===number-1 && (spotIndex===1 || Math.random()<.70) ? [neighbor.x,neighbor.z] : null;
         const weight=Math.round((kind.minWeight+spot.weight*.48+Math.random()**2.02*kind.weightRange)*100)/100;
         population.push({
-          position,home:[...position],kind,phase:Math.random()*6.283,
+          position,home:[...position],roam,kind,phase:Math.random()*6.283,depthPreference,waterDepth:floor,
           angle:Math.random()*6.283,weight,
           length:(.31+Math.cbrt(weight)*.69)*kind.size*(.94+Math.random()*.12),
           willingness:.22+Math.random()*.64, favorite:kind.preferred[Math.floor(Math.random()*kind.preferred.length)],
@@ -538,7 +577,8 @@
   }
 
   function cast() {
-    if (phase !== "ready" || boatMode) return;
+    if (phase !== "ready" || boatMode || lostLures.size===lures.length) return;
+    testedCover.clear();
     const power = clamp(Math.max(castCharge, .32), 0, 1);
     const end = [aim[0], -.06, clamp(aim[1]+(power-.58)*8.0, 8, 25)];
     flight = {end, start: [aim[0]*.13-.55, 1.08, 1.15], age: 0, duration: .88+power*.32,
@@ -554,16 +594,93 @@
   }
 
   function underwater() {
-    return phase === "retrieve" || phase === "strike" || phase === "fight";
+    return phase === "retrieve" || phase === "strike" || phase === "fight" || phase === "snag";
   }
 
-  function twitch() {
+  function twitch(direction) {
     if (isBlocked()) return;
     if (phase === "strike") { hook(); return; }
-    if (phase !== "retrieve" || twitchLeft > 0) return;
+    if (phase !== "retrieve" || recall || twitchLeft > .21) return;
     twitchLeft = .34;
-    twitchSide = rod > .17 ? 1 : rod < -.17 ? -1 : -twitchSide;
+    twitchSide = typeof direction==="number" ? direction : rod > .17 ? 1 : rod < -.17 ? -1 : -twitchSide;
     audio.tone(226, 120, .074, .035, "triangle");
+  }
+
+  function beginSnag(site) {
+    clearInput();
+    recall=false;
+    twitchLeft=0;
+    retrieveSpeed=0;
+    snag={age:0,tension:.10,next:0,pulls:0,errors:0,direction:lure[0]<=site.x?-1:1};
+    setPhase("snag");
+    $("snag-progress").textContent="0 / 3";
+    refreshSnag();
+    audio.tone(158,96,.15,.09,"triangle");
+  }
+
+  function refreshSnag() {
+    const arrow=snag.direction<0?"←":"→";
+    const inBand=snag.tension>=.34 && snag.tension<=.72;
+    $("snag-needle").style.left=snag.tension*100+"%";
+    $("snag-time").textContent=Math.max(0,Math.ceil(12-snag.age))+" s";
+    $("snag-prompt").textContent="TUG "+arrow+" IN THE GREEN";
+    $("snag-errors").textContent=(3-snag.errors)+" tries left";
+    $("snag-meter").classList.toggle("live",inBand);
+    tip("Snagged · Time your "+arrow+" tugs",true);
+  }
+
+  function tugSnag(direction) {
+    if(snag.age<snag.next)return;
+    snag.next=snag.age+.29;
+    if(direction===snag.direction && snag.tension>=.34 && snag.tension<=.72) {
+      snag.pulls++;
+      $("snag-progress").textContent=snag.pulls+" / 3";
+      audio.tone(200,350,.10,.065,"triangle");
+      if(snag.pulls===3) {
+        snag=null;
+        lure[1]=Math.min(-.20,lure[1]+.52);
+        clearInput();
+        setPhase("retrieve");
+        lookCue="Lure freed. Reel up and away from cover.";
+        strikeTipUntil=elapsed+2.5;
+        tip(lookCue);
+        return;
+      }
+      snag.direction*=-1;
+    } else {
+      snag.errors++;
+      audio.tone(250,92,.18,.10,"triangle");
+      if(snag.errors===3){snapSnag();return;}
+    }
+    refreshSnag();
+  }
+
+  function equipNextLure() {
+    for(let offset=1;offset<=lures.length;offset++) {
+      const next=(lureIndex+offset)%lures.length;
+      if(!lostLures.has(next)){lureIndex=next;return;}
+    }
+  }
+
+  function snapSnag() {
+    const name=lures[lureIndex].name;
+    lostLures.add(lureIndex);
+    equipNextLure();
+    audio.call("lost");
+    ready(lostLures.size===lures.length?"Out of lures · Weigh in":name+" lost for the tournament.");
+    notify("Line snapped. "+name+" lost.");
+  }
+
+  function weighInWithoutTackle() {
+    showDialog("outOfTackle","Out of lures",
+      "<p>All your lures are gone. You can finish the tournament now and weigh the fish you’ve already caught.</p>","weigh-in");
+    buttonInDialog("Finish tournament",()=>{
+      dismissDialog();
+      while(tournament.session<3){tournament.finish();tournament.next();}
+      result();
+    });
+    buttonInDialog("Back",dismissDialog,false);
+    $("dialog-actions").firstElementChild.focus();
   }
 
   function beginStrike(bass) {
@@ -713,9 +830,13 @@
     const [x,y,z]=bass.home;
     const angle=elapsed*(.56+bass.willingness*.36)+bass.phase;
     const shy=bass.shyUntil>elapsed;
-    const goal=[x+Math.sin(angle)*(shy?2.4:.91),y+Math.sin(angle*.71)*.23,
-      z+Math.cos(angle)*(shy?2.7:1.1)];
-    swimTo(bass,goal,dt,shy?1.33:.66,false);
+    const bob=bass.kind.bottomClearance===undefined?.23:.11;
+    const cruise=bass.roam ? .5-.5*Math.cos(elapsed*.155+bass.phase) : 0;
+    const centerX=bass.roam?mix(x,bass.roam[0],cruise):x;
+    const centerZ=bass.roam?mix(z,bass.roam[1],cruise):z;
+    const goal=[centerX+Math.sin(angle)*(shy?2.4:.91),clamp(y+Math.sin(angle*.71)*bob,-bass.waterDepth+.28,-.36),
+      centerZ+Math.cos(angle)*(shy?2.7:1.1)];
+    swimTo(bass,goal,dt,shy?1.33:bass.roam?1.12:.66,false);
   }
 
   function updateRetrieve(dt, heldReel) {
@@ -723,18 +844,33 @@
     const activeReel=heldReel || recall;
     stillTime=activeReel?0:stillTime+dt;
     const config=lures[lureIndex];
+    const bed=bedDepth();
     twitchLeft=Math.max(0,twitchLeft-dt);
     const dart=twitchLeft*4;
     retrieveSpeed=mix(retrieveSpeed,activeReel ? (recall ? 8.1 : config.speed) : 0, 1-Math.exp(-dt*7.4));
     const zDelta=dt*(retrieveSpeed+.04+dart*config.dart);
     lure[0]-=lure[0]*Math.min(.74,zDelta*.75/Math.max(2,lure[2]));
-    lure[0]+=rod*dt*(activeReel?1.08+dart*.58:.21+dart*.98);
+    lure[0]+=dt*(rod*(activeReel?1.08:.21)+twitchSide*dart*.98);
     lure[2]-=zDelta;
-    const floor=-Math.max(.55,Math.min(config.reach,water.depth*spots[selected].depth-.20));
-    lure[1]=clamp(lure[1]+dt*(recall?2.5:activeReel?config.lift:-config.sink)+dt*dart*.65,floor,-.19);
+    const floor=-Math.min(config.reach,bed-.20);
+    const lift=config.swimDepth===undefined ? config.lift :
+      clamp((-lure[1]-config.swimDepth)*1.8,-.95,config.lift);
+    const previousDepth=lure[1];
+    lure[1]=clamp(lure[1]+dt*(recall?2.5:activeReel?lift:-config.sink)+dt*dart*.65,floor,-.19);
+    const clearance=bed+lure[1];
+    if(retrieveSpeed>.18 || dart>.35) {
+      for(const site of cover) {
+        const timber=site.type==="timber";
+        if((!timber && site.type!=="rock") || testedCover.has(site.id))continue;
+        if(clearance>site.h+.17 || coverDistance(site,lure[0],lure[2])>(timber?.46:site.r*.77))continue;
+        testedCover.add(site.id);
+        if(Math.random()<(timber?.43:.29)) { beginSnag(site);return; }
+      }
+    }
+    const falling=previousDepth-lure[1]>dt*.08;
 
-    const disturbance=recall?0:Math.min(1.5, (heldReel?.51+.11*Math.max(0,1-retrieveSpeed/config.speed):0)+dart*.91);
-    const gettingThere=!recall && disturbance>.12;
+    const activity=Math.min(1.65,(heldReel?.76:falling?.28:0)+dart*.93);
+    const stopAndGo=stillTime>.20 && stillTime<2.30;
     fish=[];
     let nearby=0;
     let following=false;
@@ -749,50 +885,55 @@
         patrol(bass,dt);continue;
       }
 
+      const bottomFeeder=bass.kind.bottomClearance!==undefined;
+      const nearFeedingDepth=!bottomFeeder||clearance<1.55;
       const depthDifference=Math.abs(bass.position[1]-lure[1]);
-      const sight=2.85+bass.willingness*1.28;
-      if(gettingThere && distance<sight && depthDifference<1.29) {
-        const fit=1-clamp(depthDifference/1.51,0,.91);
-        const matchingLure=bass.favorite===lureIndex?1.12:bass.kind.preferred.includes(lureIndex)?1.0:.69;
-        const range=clamp(1-distance/(sight+.9),.19,.98);
-        bass.interest=clamp(bass.interest+dt*disturbance*fit*matchingLure*(.53+range*.94),0,1.25);
-      } else if(stillTime>2.25 || distance>sight+1.2) {
-        bass.interest=Math.max(0,bass.interest-dt*(distance>sight+1.2?.43:.16));
+      const sight=4.2+bass.willingness*1.56;
+      const matchingLure=bass.kind.preferred.includes(lureIndex);
+      if(activity>.10 && distance<sight && nearFeedingDepth && depthDifference<1.85) {
+        const fit=clamp(1-depthDifference/2.25,.24,1);
+        const range=clamp(1-distance/(sight+.9),.23,.98);
+        bass.interest=clamp(bass.interest+dt*activity*fit*(matchingLure?1.15:.78)*(.61+range*.95),0,1.25);
+      } else if(!nearFeedingDepth || stillTime>2.30 || distance>sight+1.2) {
+        bass.interest=Math.max(0,bass.interest-dt*(!nearFeedingDepth||distance>sight+1.2?.48:.16));
       }
 
-      const committed=bass.lunging || (bass.interest>.20 && distance<sight+.4);
+      const committed=nearFeedingDepth&&(bass.lunging || (bass.interest>.16 && distance<sight+.45));
       if(!committed) {
+        bass.lunging=false;
         bass.engaged=0;
         patrol(bass,dt);
         continue;
       }
       following=true;
       const offset=bass.position[0]>=lure[0]?1:-1;
-      const stopAndGo=stillTime>.24 && stillTime<2.15;
-      const passes=clamp(1-Math.abs(lure[1]-bass.home[1])*.62,0,1);
-      if(!bass.examined && distance<1.54 && bass.interest>.29 && retrieveTime>.60 && (stopAndGo||bass.interest>.72)) {
+      const passes=clamp(1-Math.abs(lure[1]-bass.home[1])*.52,0,1);
+      if(!bass.examined && distance<1.85 && bass.interest>.30 && retrieveTime>.52 && (activity>.13||stopAndGo)) {
         bass.examined=true;
-        const interest=bass.willingness*.30 + passes*.31 + (stopAndGo?.25:.035)
-          + (bass.favorite===lureIndex?.11:bass.kind.preferred.includes(lureIndex)?.07:-.04) + bass.interest*.11;
-        const biteChance=clamp((interest-.59)/.64,.02,.63);
+        const presentation=stopAndGo?.14:dart>.24?.16:.025;
+        const preference=bass.favorite===lureIndex?.09:matchingLure?.04:-.065;
+        const biteChance=clamp(.065+bass.willingness*.20+passes*.19+presentation+preference+bass.interest*.13,.07,.73);
         if(Math.random()<biteChance) bass.lunging=true;
         else {
-          bass.shyUntil=elapsed+15+Math.random()*13;bass.interest=0;
+          bass.shyUntil=elapsed+5+Math.random()*6;bass.interest=0;
           lookCue="Fish turned away. Change the retrieve or try another depth.";
+          strikeTipUntil=elapsed+2.6;
           patrol(bass,dt);
           continue;
         }
       }
 
       const go=bass.lunging;
+      const followDepth=clamp(lure[1]-(go?.025:.10),-bed+.28,bottomFeeder?Math.min(-.36,-bed+1.28):-.28);
       const goal=[lure[0]+offset*(go?.37:.68+Math.sin(elapsed*3+bass.phase)*.16),
-        lure[1]-(go?.025:.10),lure[2]+(go?.20:.80)];
+        followDepth,lure[2]+(go?.20:.80)];
       swimTo(bass,goal,dt,go?4.24:2.82,true);
       bass.engaged=go?1:.62;
       if(go && Math.hypot(...bass.position.map((value,i)=>value-lure[i]))<1.12 && !struck) struck=bass;
     }
 
-    $("lure-depth").textContent=(-lure[1]*3.28).toFixed(1)+" ft";
+    const onBottom=clearance<=.29;
+    $("lure-depth").textContent=(-lure[1]*3.28).toFixed(1)+" ft"+(onBottom?" · Bottom":"");
     if(struck) {
       beginStrike(struck);
     } else if(lure[2]<2.05) {
@@ -805,8 +946,12 @@
       tip("Coming in fast…");
     } else if(following) {
       tip(heldReel?"Fish following. Give it a pause.":"Hold the pause…");
-    } else if(lookCue) {
-      tip(lookCue);
+    } else if(tournament.target==="walleye" && config.reach<bed-1.35) {
+      tip("Try a Blade Jig to reach the walleye.");
+    } else if(tournament.target==="walleye" && clearance>1.55) {
+      tip("Let the lure sink close to bottom.");
+    } else if(onBottom) {
+      tip("On bottom. Reel a little, then pause.");
     } else if(nearby===0 && retrieveTime>2.1) {
       tip("Quiet water. Work closer to cover.");
     } else {
@@ -930,13 +1075,20 @@
       case "splash":
         if(elapsed-phaseStarted>.28) {
           setPhase("retrieve");
-          tip("Hold Reel in short bursts");
+          tip(tournament.target==="walleye"?"Let the lure sink close to bottom.":"Let it sink, then reel in short bursts.");
           $("lure-depth").textContent="0.8 ft";
         }
         break;
       case "retrieve":
         updateRetrieve(dt,activeReel);
         audio.tick(elapsed,false,activeReel);
+        break;
+      case "snag":
+        snag.age+=dt;
+        if(snag.age>=12){snapSnag();break;}
+        snag.tension=.50+.42*Math.sin(snag.age*3.0-1.15);
+        for(const bass of fish)if(!bass.gone)patrol(bass,dt);
+        refreshSnag();
         break;
       case "strike": updateStrike(dt); break;
       case "fight": updateFight(dt,activeReel); break;
@@ -960,7 +1112,10 @@
       const time = Math.ceil(remaining);
       const display = Math.floor(time/60) + ":" + String(time%60).padStart(2,"0");
       if (display !== lastDisplayed) syncHud();
-      if (remaining === 0) result();
+      if (remaining === 0) {
+        if(snag)snapSnag();
+        result();
+      }
       else {
         const steps=Math.max(1,Math.ceil(dt/.083));
         for(let step=0;step<steps;step++) tick(dt/steps);
@@ -969,16 +1124,16 @@
     wasPlaying = play;
     if (scene && !document.hidden) {
       const marker = scene.render({
-        home: mode !== "game", welcomeHost:mode==="home"&&!modal,aim, underwater: mode === "game" && underwater(),
+        home: mode !== "game", aim, underwater: mode === "game" && underwater(),
         boat:mode==="game"&&boatMode?boat:null, area:water.area,
-        bedDepth:Math.max(.88,water.depth*spots[selected].depth),
+        bedDepth:bedDepth(),cover,
         lure: mode === "game" ? lure : null, fish, school:school.filter(bass=>!bass.gone), phase, rod, ripple, lureIndex,
         charge: pressed?.kind === "cast" ? castCharge : 0, castSwing: flight ? flight.age/flight.duration : 0,
         castTarget:flight?.end, castRelease:flight?.release??.30, flightProgress:flight?.progress??0,
         phaseAge: elapsed-phaseStarted, reeling: pressed?.kind === "reel", twitch:twitchLeft, twitchSide,
         retrieveSpeed, landingAge:landing?.age??0, catchSpecies:landing?.species, catchWeight:landing?.weight??0,
         hookPhase:strike?(strike.sound?"bite":"closing"):"", contact:strike?.sound??false, contactAge:strike&&strike.sound?strike.age-strike.contact:0,
-        tension: fight?.tension ?? .5, run:fight?.run ?? 0, burstAge:fight?.burstAge ?? 1
+        tension: fight?.tension ?? snag?.tension ?? .5, run:fight?.run ?? 0, burstAge:fight?.burstAge ?? 1
       }, elapsed,dt);
       if(mode==="game" && boatMode && elapsed-chartStamp>=.20) {
         chartStamp=elapsed;
@@ -998,6 +1153,7 @@
     if (phase === "strike") { hook(); return; }
     if (pressed) return;
     if (phase === "ready") {
+      if(lostLures.size===lures.length){weighInWithoutTackle();return;}
       pressed = {source,kind:"cast"};
       castCharge = .12;
       $("power").value = castCharge;
@@ -1034,18 +1190,33 @@
     syncDirection();
   }
 
+  function directionDown(source,direction) {
+    if(directions.has(source))return;
+    const alreadyHeld=[...directions.values()].includes(direction);
+    directions.set(source,direction);
+    syncDirection();
+    if(boatMode || alreadyHeld)return;
+    if(phase==="retrieve")twitch(direction);
+    else if(phase==="snag")tugSnag(direction);
+  }
+
   function bindDirection(id,direction) {
     const button = $(id);
     button.addEventListener("pointerdown",event => {
       if (event.button !== 0 || isBlocked()) return;
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
-      directions.set(event.pointerId,direction);
-      syncDirection();
+      directionDown(event.pointerId,direction);
     });
     for (const name of ["pointerup","pointercancel","lostpointercapture"]) {
       button.addEventListener(name,event => { directions.delete(event.pointerId); syncDirection(); });
     }
+    button.addEventListener("click",event=>{
+      if(event.detail!==0 || isBlocked())return;
+      const source="direction-"+id;
+      directionDown(source,direction);
+      setTimeout(()=>{directions.delete(source);syncDirection();},175);
+    });
   }
 
   $("action").addEventListener("pointerdown",event => {
@@ -1060,7 +1231,10 @@
   $("action").addEventListener("click",event => {
     if (event.detail !== 0 || isBlocked()) return;
     if (phase === "strike") hook();
-    else if (phase === "ready") { castCharge = .58; cast(); }
+    else if (phase === "ready") {
+      if(lostLures.size===lures.length)weighInWithoutTackle();
+      else {castCharge=.58;cast();}
+    }
     else {
       startAction("assistive");
       setTimeout(() => endAction("assistive"),440);
@@ -1150,8 +1324,7 @@
       if (!boatMode && !event.repeat) startAction(event.code);
     } else if (leftKeys.includes(event.code) || rightKeys.includes(event.code)) {
       event.preventDefault();
-      directions.set(event.code,leftKeys.includes(event.code) ? -1 : 1);
-      syncDirection();
+      if(!event.repeat)directionDown(event.code,leftKeys.includes(event.code) ? -1 : 1);
     } else if (!event.repeat && ["KeyW","KeyL","KeyP","KeyB","KeyV"].includes(event.code)) {
       event.preventDefault();
       if (event.code === "KeyL") switchLure();
@@ -1175,7 +1348,8 @@
 
   function switchLure() {
     if (isBlocked() || boatMode || phase !== "ready") return;
-    lureIndex = (lureIndex+1)%lures.length;
+    if(lostLures.size>=lures.length-1)return;
+    equipNextLure();
     syncLure();
     tip(lures[lureIndex].hint);
   }

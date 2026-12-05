@@ -5,7 +5,7 @@ window.FishingTournament = (() => {
   const species={
     smallmouth:{id:"smallmouth",name:"Smallmouth",minWeight:.62,weightRange:5.45,trophy:5.1,size:.99,runForce:1.0,preferred:[0,1,3],depth:2.0},
     perch:{id:"perch",name:"Yellow Perch",minWeight:.18,weightRange:1.61,trophy:1.42,size:.74,runForce:.71,preferred:[2,4,0],depth:2.25},
-    walleye:{id:"walleye",name:"Walleye",minWeight:1.02,weightRange:8.05,trophy:7.0,size:1.1,runForce:1.06,preferred:[2,0,1],depth:5.4},
+    walleye:{id:"walleye",name:"Walleye",minWeight:1.02,weightRange:8.05,trophy:7.0,size:1.1,runForce:1.06,preferred:[2,4,0],bottomClearance:.48},
     pike:{id:"pike",name:"Northern Pike",minWeight:1.28,weightRange:14.8,trophy:12.5,size:1.28,runForce:1.18,preferred:[3,1,0],depth:2.35}
   };
   const habitats={

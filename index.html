@@ -7,19 +7,19 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="Explore the French River by boat and fish for four species in a three-session tournament.">
-  <link rel="manifest" href="./manifest.webmanifest?v=0.6.2">
+  <link rel="manifest" href="./manifest.webmanifest?v=0.7.0">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=0.6.2">
+  <link rel="stylesheet" href="./style.css?v=0.7.0">
   <title>French River Fishing</title>
-  <script src="./fish-model.js?v=0.6.2" defer></script>
-  <script src="./species-models.js?v=0.6.2" defer></script>
-  <script src="./lake-render.js?v=0.6.2" defer></script>
-  <script src="./lure-mesh.js?v=0.6.2" defer></script>
-  <script src="./river-world.js?v=0.6.2" defer></script>
-  <script src="./tournament.js?v=0.6.2" defer></script>
-  <script src="./scene.js?v=0.6.2" defer></script>
-  <script src="./game.js?v=0.6.2" defer></script>
+  <script src="./fish-model.js?v=0.7.0" defer></script>
+  <script src="./species-models.js?v=0.7.0" defer></script>
+  <script src="./lake-render.js?v=0.7.0" defer></script>
+  <script src="./lure-mesh.js?v=0.7.0" defer></script>
+  <script src="./river-world.js?v=0.7.0" defer></script>
+  <script src="./tournament.js?v=0.7.0" defer></script>
+  <script src="./scene.js?v=0.7.0" defer></script>
+  <script src="./game.js?v=0.7.0" defer></script>
   <style>
     #home h1,
     #home h1 strong,
@@ -35,7 +35,7 @@
 </head>
 <body>
   <main id="app">
-    <canvas id="lake" aria-label="Paul on his dock at Paul’s Cottage"></canvas>
+    <canvas id="lake" aria-label="Paul’s Cottage overlooking the French River"></canvas>
     <div class="vignette" aria-hidden="true"></div>
 
     <div id="utilities" aria-label="Game settings">
@@ -51,8 +51,8 @@
       <div class="cover">
         <p class="location"><span></span> PAUL’S COTTAGE · FRENCH RIVER</p>
         <h1>FRENCH RIVER<br><strong>FISHING<span>.</span></strong></h1>
-        <div class="dock-intro"><b>Paul <small>Tournament host</small></b>
-          <p class="lede">Welcome to the cottage. Pick a tournament and I’ll get you on the water.</p>
+        <div class="dock-intro">
+          <p class="lede">Pick a tournament and head out onto the French River.</p>
         </div>
         <label class="event-choice">Tournament
           <select id="event">
@@ -68,7 +68,7 @@
           <button id="how" class="button ghost">Paul’s fishing guide</button>
         </div>
         <div class="cover-footer">
-          <span>Beta 0.6.2</span>
+          <span>Beta 0.7.0</span>
           <button id="install" class="text-button">Install</button>
         </div>
       </div>
@@ -111,6 +111,12 @@
         <div class="meter-label"><b>LINE TENSION</b><span id="fight-message">Keep it steady</span></div>
         <div class="track"><i class="safe-band"></i><i id="tension-marker"></i></div>
         <div class="meter-label progress-label"><span>FISH LEFT TO REEL IN</span><b id="distance">0 ft</b></div>
+      </div>
+
+      <div id="snag-meter" class="fight-meter snag-meter" hidden>
+        <div class="meter-label"><b id="snag-prompt">TUG IN THE GREEN</b><b id="snag-time">12 s</b></div>
+        <div class="track" aria-hidden="true"><i class="safe-band"></i><i id="snag-needle"></i></div>
+        <div class="meter-label progress-label"><span id="snag-errors">3 tries left</span><b id="snag-progress">0 / 3</b></div>
       </div>
 
       <div class="bottom">

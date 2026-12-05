@@ -94,7 +94,7 @@ progress { display: block; width: 100%; accent-color: var(--lime); height: 8px; 
 .meter-label span { color: #e4eaca; }
 .track { position: relative; height: 8px; margin-top: 8px; background: linear-gradient(90deg, #b87654 0 22%, #65764b 22% 72%, #b87654 72%); border-radius: 3px; }
 .safe-band { position: absolute; top: 0; bottom: 0; left: 24%; right: 28%; background: #a9c865; }
-#tension-marker { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 4px; transform: translateX(-50%); background: #fff9e9; border-radius: 2px; box-shadow: 0 0 3px #24351c; }
+#tension-marker, #snag-needle { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 4px; transform: translateX(-50%); background: #fff9e9; border-radius: 2px; box-shadow: 0 0 3px #24351c; }
 .progress-label { margin-top: 8px; }
 .catch-card { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; min-width: 235px; width: max-content; max-width: 92%; padding: 14px 20px; background: #132921ef; border: 1px solid #dce98e75; border-radius: 11px; box-shadow: 0 12px 55px #06161292; }
 .catch-card > span { font: 800 11px ui-monospace, monospace; letter-spacing: .11em; color: var(--lime); }
@@ -153,7 +153,7 @@ progress { display: block; width: 100%; accent-color: var(--lime); height: 8px; 
 .lure-readout {
   position: absolute;
   left: var(--safe-left);
-  top: calc(var(--safe-top) + 58px);
+  top: calc(var(--safe-top) + 105px);
   border-radius: 6px;
   border: 1px solid var(--edge);
   background: #10251edc;
@@ -267,3 +267,6 @@ progress { display: block; width: 100%; accent-color: var(--lime); height: 8px; 
   .dialog-host span{padding:.37rem .34rem;font-size:.8rem}
   .dialog-host span small{font-size:.54rem}
 }
+
+.snag-meter .safe-band { left: 34%; right: 28%; }
+.snag-meter.live { border-color: #d8ed84; }

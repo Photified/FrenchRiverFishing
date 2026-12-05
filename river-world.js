@@ -186,7 +186,7 @@ window.FrenchRiver = (() => {
           const green=mainRiver?0:shallow;
           c=water.map((n,j)=>{
             const hues=[mix(31,13,deep),mix(83,40,deep),mix(62,53,deep)];
-            return mix(n,weed[j],green)*(.59+.20*(1-deep))+hues[j]*.42;
+            return mix(n,weed[j],green)*(.70+.21*(1-deep))+hues[j]*.35;
           });
           if(d<2.2)c=c.map((v,j)=>mix(v,[132,143,112][j],(1-d/2.2)*.43));
         }else{
@@ -196,7 +196,13 @@ window.FrenchRiver = (() => {
           c=rock.map((v,i)=>mix(v*.78,wood[i]*.89,treeCover)*light);
         }
         const i=(py*resolution+px)*4;
-        pixels[i]=c[0];pixels[i+1]=c[1];pixels[i+2]=c[2];pixels[i+3]=255;
+        const light=(c[0]*.24+c[1]*.59+c[2]*.17)/255;
+        const band=Math.round(light*14)/14;
+        const edge=d>0 && d<1.8;
+        pixels[i]=edge?32:(band*255+(c[0]-light*255)*1.25);
+        pixels[i+1]=edge?68:(band*255+(c[1]-light*255)*1.42);
+        pixels[i+2]=edge?66:(band*255+(c[2]-light*255)*1.22);
+        pixels[i+3]=255;
       }
     }
     ctx.putImageData(img,0,0);

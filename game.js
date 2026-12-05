@@ -400,7 +400,8 @@
   }
 
   function tip(text, hot = false) {
-    if ($("tip").textContent !== text) $("tip").textContent = text;
+    if ($("tip-text").textContent !== text) $("tip-text").textContent = text;
+    $("cast-key").hidden=phase!=="ready" || boatMode || lostLures.size===lures.length;
     $("tip").classList.toggle("hot", hot);
   }
 
@@ -438,7 +439,7 @@
     action.classList.toggle("strike", false);
     action.classList.remove("held");
     const phrases = {
-      ready: lostLures.size===lures.length ? ["WEIGH IN", "No lures left"] : ["CAST", "Hold + release"],
+      ready: lostLures.size===lures.length ? ["WEIGH IN", "No lures left"] : ["CAST", "Hold ↑ + release"],
       snag: ["TUG", "Use ← or →"], retrieve: ["REEL", "Hold to reel"],
       strike: ["SET HOOK", "Watch the fish"], fight: ["REEL", "↑ Lets out line"]
     };
@@ -987,7 +988,7 @@
     if(struck) {
       beginStrike(struck);
     } else if(lure[2]<2.05) {
-      ready(recall?"Lure back. Pick another spot.":"Lure back at the boat. Cast again.");
+      ready(recall?"Lure back. Pick another spot.":"Lure back at the boat. Hold, then release to cast.");
     } else if(recall) {
       tip("Bringing the lure in…");
     } else if(lookCue && elapsed<strikeTipUntil) {

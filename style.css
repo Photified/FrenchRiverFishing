@@ -63,6 +63,14 @@ small { font-size: .62em; font-weight: 700; }
 .score .urgent { color: #ffae87; }
 .pause { margin-left: auto; margin-right: 98px; }
 .tip { position: absolute; top: calc(var(--safe-top) + 64px); left: 50%; transform: translateX(-50%); text-align: center; border: 1px solid #e0ed9e36; color: #f4f6e3; background: #132921e6; padding: 8px 13px; border-radius: 7px; max-width: min(570px, 92%); width: max-content; font-weight: 800; font-size: clamp(13px, 1.6vw, 16px); }
+.tip:has(.cast-key:not([hidden])) {
+  display: flex; align-items: center; gap: 9px; text-align: left;
+}
+.cast-key {
+  display: grid; place-items: center; flex: 0 0 32px; height: 32px;
+  border: 2px solid #17261d; border-radius: 7px;
+  color: #17261d; background: #ffe17b; font: 900 25px/1 system-ui,sans-serif;
+}
 .tip.hot { background: #dfeb80; border-color: #f5f8b8; color: #192419; }
 .spots { position: absolute; bottom: calc(var(--safe-bottom) + 90px); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
 .spot { border: 1px solid var(--edge); border-radius: 6px; min-height: 42px; white-space: nowrap; padding: 6px 10px; font-weight: 800; font-size: 12px; background: #132820e8; }
@@ -130,6 +138,14 @@ small { font-size: .62em; font-weight: 700; }
   display: grid; place-items: center; flex: none; width: 54px; height: 45px; padding-bottom: 5px;
   color: #172819; background: #ffda68; border: 3px solid #101e17; border-radius: 12px 8px 11px 8px;
   font: 1000 38px/.87 system-ui,sans-serif;
+}
+#fight-arrow {
+  width: clamp(58px, 9vw, 76px); height: 60px; padding-bottom: 4px;
+  font-size: clamp(46px, 7vw, 59px);
+}
+#distance {
+  color: #ffe17b; font-size: clamp(25px, 4.5vw, 38px); line-height: 1;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .action-cue #snag-time { margin-left: auto; white-space: nowrap; font-size: .62em; }
 .track {
@@ -199,6 +215,8 @@ small { font-size: .62em; font-weight: 700; }
   .charge, .fight-meter { bottom: calc(var(--safe-bottom) + 86px); padding: 7px 11px; }
   .action-cue { min-height: 30px; margin-bottom: 5px; }
   .cue-icon { width: 44px; height: 34px; font-size: 29px; }
+  #fight-arrow { width: 58px; height: 47px; font-size: 46px; }
+  #distance { font-size: clamp(24px, 4vw, 30px); }
   .track { height: 18px; }
   .tip { top: calc(var(--safe-top) + 52px); }
   .panel h2 { font-size: 38px; }
